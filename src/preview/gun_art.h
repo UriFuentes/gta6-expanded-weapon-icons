@@ -1,0 +1,45 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+#include "core/shape_path.h"
+
+// One colour of a drawing: that many closed outlines, holes running the other way.
+struct ArtLayer {
+  std::uint32_t argb;
+  std::uint32_t rings;
+};
+// Another fitted part that carries this one along, in eighths of a pixel.
+struct PartMove {
+  std::uint32_t with;
+  std::int16_t dx, dy;
+};
+// A part drawn onto the game's picture of a gun, in eighths of a pixel of that picture. It may
+// reach past the picture's edges.
+struct PartArt {
+  std::uint32_t part;  // the game's number for it
+  const char* name;
+  std::uint32_t order;  // higher ones lie over lower ones
+  std::uint32_t under;  // that many layers, the black rim, belong under every other part
+  std::span<const ArtLayer> layers;
+  std::span<const std::uint16_t> rings;  // points in each
+  std::span<const std::int16_t> points;  // x, y
+  std::span<const PartMove> moves;
+};
+struct GunArt {
+  std::uint32_t weapon;
+  const char* name;
+  std::uint64_t hudPicture;
+  std::span<const PartArt> parts;
+  // Every HUD picture of a gun is this large.
+  static constexpr float width = 512, height = 128;
+};
+
+// Takes the file made by tools/art/pack/pack.py; the bytes have to stay. False if it is damaged.
+bool loadGunArt(std::span<const std::byte> file);
+std::span<const GunArt> allGunArt();
+// The gun with this HUD picture, or null.
+const GunArt* gunWithPicture(std::uint64_t picture);
+// The drawing of these parts together, lowest first, `scale` UI units to a pixel of the picture.
+Drawing drawParts(std::span<const PartArt* const> parts, float scale);

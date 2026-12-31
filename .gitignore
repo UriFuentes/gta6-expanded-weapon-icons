@@ -1,0 +1,10 @@
+/build/
+/dist/
+*.user
+__pycache__/
+# Made from the game's own models and pictures: stays on this computer.
+/src/preview/gun_art.bin
+/tools/art/*
+!/tools/art/pack/
+/docs/icon-mockup.html
+/docs/icon-samples.png
