@@ -1,0 +1,17 @@
+WEAPON PREVIEW for GTA 6 (game build 1.0.2.1, Darner)
+
+INSTALL
+1. Close the game.
+2. Press Windows + R, paste %LOCALAPPDATA%\darner\mods and press Enter.
+   If there is no mods folder yet, make one in %LOCALAPPDATA%\darner.
+3. Drag WeaponPreview.asi into that folder (not into a subfolder).
+4. Start the game and take out a gun with an attachment on it.
+
+UPDATE
+Close the game and replace the old WeaponPreview.asi with the new one.
+
+REMOVE
+Close the game and delete WeaponPreview.asi.
+
+NOTHING SHOWS UP?
+Read WeaponPreview\WeaponPreview.log in the mods folder. It says why.

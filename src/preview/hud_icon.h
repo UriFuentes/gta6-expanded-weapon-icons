@@ -24,8 +24,10 @@ struct HudFns {
 };
 
 // Draws the parts fitted to the gun in hand over the game's picture of it at the top right of the
-// HUD: one shape of our own, last in the panel that holds the picture. The game's widgets are
-// read, never changed, apart from that panel's list of children. UI thread only.
+// HUD: one shape of our own, last in the panel that holds the picture. If a part takes the place of
+// something in the picture, the shape is the whole gun and the picture is made transparent for as
+// long as that shows. Apart from that and the panel's list of children the game's widgets are only
+// read. UI thread only.
 class HudIcon {
  public:
   using LogFn = std::function<void(const std::string&)>;
@@ -42,6 +44,8 @@ class HudIcon {
   void lookAtGun(const GunArt& gun, std::uint64_t nowMs);
   void show(const GunArt& gun, std::uint64_t nowMs);
   void hide();
+  void hidePicture();
+  void showPicture();
   void sayUnknown(std::uint64_t picture);
   bool present() const;
   bool attach(std::uintptr_t panel);
@@ -59,7 +63,7 @@ class HudIcon {
   std::uint64_t searchAgainMs_ = 0;
 
   const GunArt* gun_ = nullptr;    // whose picture is up
-  std::vector<const PartArt*> parts_;  // fitted to it, those there is art for
+  FittedArt fitted_;               // what to draw for it
   std::uint64_t lookAgainMs_ = 0;
   std::string saidParts_;
   int partLines_ = 0;
@@ -69,10 +73,14 @@ class HudIcon {
   bool visible_ = false;
   std::uint8_t onScreen_ = 0;
   int opacity_ = -1;
-  std::vector<const PartArt*> drawn_;
+  FittedArt drawn_;
   float drawnScale_ = 0;
   int attachFailures_ = 0;
   std::uint32_t paintsBefore_ = 0;
   std::uint64_t shownMs_ = 0;
   bool checked_ = false;
+
+  bool pictureHidden_ = false;
+  std::int8_t pictureOpacity_ = -1;  // the game's own value while hidden
+  bool painted_ = false;  // the shape has been seen to work: only then the picture may go
 };

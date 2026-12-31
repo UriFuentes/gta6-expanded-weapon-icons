@@ -124,6 +124,59 @@ TEST(GunArt, PartsMoveWithWhatCarriesThem) {
   EXPECT_GT(seen, 20);
 }
 
+TEST(GunArt, WholeGunsCoverEveryPartAndStayWithinLimits) {
+  std::size_t swaps = 0, fits = 0, heaviest = 0;
+  for (const GunArt& g : art()) {
+    std::set<std::uint32_t> numbers;
+    std::uint32_t plain = 0;
+    ASSERT_EQ(g.pieces.size(), g.plain.size());
+    for (std::size_t i = 0; i < g.pieces.size(); ++i) {
+      EXPECT_FALSE(g.pieces[i].layers.empty()) << g.name << " " << g.pieces[i].name;
+      if (g.plain[i] >= 0) plain |= 1u << g.plain[i];
+      else numbers.insert(g.pieces[i].part);
+    }
+    EXPECT_NE(plain, 0u) << g.name;
+    for (const Fit& f : g.fits) {
+      EXPECT_TRUE(numbers.contains(f.as)) << g.name << " " << f.name;
+      EXPECT_EQ(f.removes & ~plain, 0u) << g.name << " " << f.name;
+      const std::uint32_t one[]{f.part};
+      const FittedArt a = fittedArt(g, one);
+      EXPECT_EQ(a.whole, f.replaces);
+      EXPECT_FALSE(a.parts.empty()) << g.name << " " << f.name;
+      std::size_t points = 0;
+      for (const PartArt* p : a.parts) points += p->points.size() / 2;
+      heaviest = std::max(heaviest, points);
+      swaps += f.replaces, ++fits;
+    }
+    std::vector<const PartArt*> all;
+    std::size_t rings = 0;
+    for (const PartArt& p : g.pieces) all.push_back(&p), rings += p.rings.size();
+    const Drawing d = drawParts(all, 1);
+    EXPECT_LE(d.fills.size(), 62u) << g.name;
+    EXPECT_EQ(readDrawing(d).size(), rings) << g.name;
+  }
+  EXPECT_GE(swaps, 339u);
+  EXPECT_GE(fits, 715u + 339u);
+  EXPECT_LT(heaviest, 40000u);
+  std::printf("heaviest gun with one part: %zu points\n", heaviest);
+}
+
+TEST(GunArt, SwappedPartsLeaveNothingOfTheOldOnes) {
+  art();
+  const GunArt& g = *gunWithPicture(0x25224C982D7DCC10);
+  const std::uint32_t fitted[]{0x0D9EE64F, 0x0ACBC3F4, 0x390B62C5, 0xC46E2FAE};
+  const FittedArt a = fittedArt(g, fitted);
+  ASSERT_TRUE(a.whole);
+  std::set<std::string> names;
+  for (const PartArt* p : a.parts) names.insert(p->name);
+  for (const char* gone : {"ar_duke_01_barrel_01", "ar_duke_01_stock_01", "ar_duke_01_handguard_01",
+                           "ar_duke_01_handle_01", "ar_duke_01_fsights_01"})
+    EXPECT_FALSE(names.contains(gone)) << gone;
+  for (const char* on : {"ar_duke_01_barrel_04", "ar_duke_01_stock_03", "ar_duke_01_frontrail_04",
+                         "optic_scope_01", "ar_duke_01_receiver_01", "ar_mag_01a"})
+    EXPECT_TRUE(names.contains(on)) << on;
+}
+
 TEST_F(GunArtFile, RefusesDamagedFiles) {
   EXPECT_FALSE(loadGunArt({}));
   auto f = copyOfFile();
@@ -132,7 +185,7 @@ TEST_F(GunArtFile, RefusesDamagedFiles) {
   EXPECT_FALSE(loadGunArt(f));
   EXPECT_TRUE(allGunArt().empty());
   f = copyOfFile();
-  f[40 + 16] = std::byte{0xFF}, f[40 + 18] = std::byte{0xFF};  // the first gun's first part
+  f[48 + 16] = std::byte{0xFF}, f[48 + 18] = std::byte{0xFF};  // the first gun's first part
   EXPECT_FALSE(loadGunArt(f));
 }
 
@@ -147,10 +200,11 @@ TEST(GunArt, DISABLED_Dump) {
     std::istringstream s(line);
     std::uint64_t picture;
     s >> std::hex >> picture;
-    std::vector<const PartArt*> parts;
-    for (std::uint32_t n; s >> n;) parts.push_back(&partOf(picture, n));
-    const Drawing d = drawParts(parts, 1);
-    out << "G " << std::hex << picture << std::dec << "\n";
+    std::vector<std::uint32_t> numbers;
+    for (std::uint32_t n; s >> n;) numbers.push_back(n);
+    const FittedArt a = fittedArt(*gunWithPicture(picture), numbers);
+    const Drawing d = drawParts(a.parts, 1);
+    out << "G " << std::hex << picture << std::dec << " " << a.whole << "\n";
     for (const ReadPath& p : readDrawing(d)) {
       out << (p.newLayer ? "L " : "R ") << d.fills.at(p.fill - 1);
       for (const ReadCommand& c : p.commands) out << " " << c.v[0] << " " << c.v[1];

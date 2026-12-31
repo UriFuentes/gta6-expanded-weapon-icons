@@ -130,7 +130,7 @@ bool previewStart(const ImageInfo& image) {
     return false;
   }
   std::size_t parts = 0;
-  for (const GunArt& g : allGunArt()) parts += g.parts.size();
+  for (const GunArt& g : allGunArt()) parts += g.fits.size();
   logLine("running, art for " + std::to_string(allGunArt().size()) + " guns and " +
           std::to_string(parts) + " parts");
   return true;

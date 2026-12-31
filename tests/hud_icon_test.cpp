@@ -1,9 +1,8 @@
-#include <chrono>
-#include <cstdio>
-
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <vector>
@@ -17,7 +16,9 @@ namespace {
 
 constexpr std::uintptr_t kBase = 0x7000000000;
 constexpr std::uint64_t kDuke = 0x8539528545AF0273, kMediator = 0x7391AC4D9546628D,
-                        kOther = 0x1122334455667788;
+                        kOther = 0x1122334455667788, kRifle = 0x25224C982D7DCC10;
+constexpr std::uint32_t kRifleGun = 0x90B5D44C, kPistolBarrel = 0x0D9EE64F, kFixedStock = 0x0ACBC3F4,
+                        kRail = 0x390B62C5, kScope = 0xC46E2FAE, kMagpull = 0x950A6270;
 constexpr std::uint32_t kDukeGun = 0x62FDA717, kLong = 0x68553697, kShort = 0x91F589DF;
 constexpr std::uint32_t kFrame = 0x9BA8CBFE, kSight = 0x79C256CF, kSlide = 0xD2E336FE;
 
@@ -31,7 +32,8 @@ struct World {
   std::deque<std::vector<std::uint8_t>> widgets;
   std::deque<std::vector<std::uintptr_t>> lists;
   int heap = 0, made = 0, drawings = 0, repaints = 0;
-  bool canInsert = true;
+  bool canInsert = true, paints = true;
+  int colours = 0;
   Drawing drawing;
   std::optional<HeldGun> held;
   std::vector<std::string> log;
@@ -71,7 +73,10 @@ HudFns fns() {
             put(u(child), widget::kParent, u(panel));
             return 1;
           },
-          [](void*, std::uint32_t f) { g->repaints += f == widget::kDirtyShape; },
+          [](void*, std::uint32_t f) {
+            g->repaints += f == widget::kDirtyShape && g->paints;
+            g->colours += f == widget::kDirtyColour;
+          },
           [](void* w, std::uint8_t v) { put(u(w), widget::kShown, v); },
           [](void*) {},
           [](void* saved, std::uint32_t) -> void* { ++g->heap; put(u(saved), 0, std::uintptr_t{5}); return nullptr; },
@@ -109,6 +114,11 @@ class HudIconTest : public ::testing::Test {
   }
   void run(int ms = 200) { for (int i = 0; i < ms; i += 16) icon.tick(world.minimap, now += 16); }
   std::uintptr_t shape() const { return widgets::childNamed(world.panel, 0x57505601); }
+  void takeRifle(std::vector<std::uint32_t> parts) {
+    put(world.picture, widget::kPicture, kRifle);
+    world.held = gun(kRifleGun, std::move(parts));
+  }
+  int pictureOpacity() const { return get<std::int8_t>(world.picture, widget::kOpacity); }
   bool shown() const { return shape() && widgets::isShown(shape()); }
 
   World world;
@@ -140,6 +150,72 @@ TEST_F(HudIconTest, DrawsAllFittedPartsTogether) {
   const PartArt* parts[]{&partOf(kDuke, kFrame), &partOf(kDuke, kLong), &partOf(kDuke, kSight)};
   EXPECT_EQ(world.drawing, drawParts(parts, 0.75f));
   EXPECT_EQ(world.made, 1);
+}
+
+TEST_F(HudIconTest, SwapsThePictureForTheWholeGun) {
+  put(world.picture, widget::kOpacity, std::int8_t{-1});
+  takeRifle({kPistolBarrel, kFixedStock, kRail, kScope, kMagpull});
+  run();
+  ASSERT_TRUE(shown());
+  const std::uint32_t fitted[]{kPistolBarrel, kFixedStock, kRail, kScope, kMagpull};
+  const FittedArt a = fittedArt(*gunWithPicture(kRifle), fitted);
+  EXPECT_TRUE(a.whole);
+  EXPECT_EQ(world.drawing, drawParts(a.parts, 0.75f));
+  EXPECT_EQ(pictureOpacity(), 0);
+  EXPECT_EQ(get<std::int8_t>(shape(), widget::kOpacity), 100);
+  EXPECT_EQ(world.drawings, 1);
+  const int colours = world.colours;
+  run();
+  EXPECT_EQ(world.colours, colours);  // nothing more to do
+
+  // Only parts that go on top: the game's picture again, with its own opacity.
+  world.held = gun(kRifleGun, {kMagpull});
+  run();
+  EXPECT_EQ(pictureOpacity(), -1);
+  EXPECT_TRUE(shown());
+  EXPECT_EQ(world.drawing, draw(partOf(kRifle, kMagpull), 0.75f));
+}
+
+TEST_F(HudIconTest, GivesThePictureBackAtOnce) {
+  const auto start = [&] {
+    takeRifle({kFixedStock});
+    run();
+    ASSERT_EQ(pictureOpacity(), 0);
+  };
+  start();
+  put(world.picture, widget::kPicture, kOther);  // an unknown gun
+  icon.tick(world.minimap, now += 1);
+  EXPECT_EQ(pictureOpacity(), 100);
+  EXPECT_FALSE(shown());
+  start();
+  put(world.picture, widget::kPicture, kDuke);  // a gun whose parts are not known yet
+  icon.tick(world.minimap, now += 1);
+  EXPECT_EQ(pictureOpacity(), 100);
+  start();
+  put(world.panel, widget::kChildCount, 1u);  // the drawing was taken out, and there is no room now
+  world.canInsert = false;
+  run();
+  EXPECT_EQ(pictureOpacity(), 100);
+}
+
+TEST_F(HudIconTest, KeepsThePictureUntilTheDrawingIsPainted) {
+  world.paints = false;
+  takeRifle({kFixedStock});
+  run(5000);
+  EXPECT_EQ(pictureOpacity(), 100);
+  EXPECT_NE(world.log.back().find("NOT painted"), std::string::npos);
+}
+
+TEST_F(HudIconTest, FollowsAnOpacityTheGameSetsMeanwhile) {
+  takeRifle({kFixedStock});
+  run();
+  put(world.picture, widget::kOpacity, std::int8_t{40});
+  run(40);
+  EXPECT_EQ(pictureOpacity(), 0);
+  EXPECT_EQ(get<std::int8_t>(shape(), widget::kOpacity), 40);
+  world.held = gun(kRifleGun, {kMagpull});
+  run();
+  EXPECT_EQ(pictureOpacity(), 40);
 }
 
 TEST_F(HudIconTest, ChangesWithTheGun) {
@@ -268,22 +344,26 @@ TEST_F(HudIconTest, DISABLED_Timing) {
   auto t = Clock::now();
   for (int i = 0; i < kFrames; ++i) icon.tick(world.minimap, now += (i % 10 ? 0 : 100) / 6 + 1);
   std::printf("a frame with nothing new: %.2f us\n", us(Clock::now() - t) / kFrames);
+  // Whole guns: a swapped part and up to four others.
   double worst = 0, sum = 0;
   std::size_t points = 0, bytes = 0, n = 0;
-  for (const GunArt& g : art()) {
-    std::vector<const PartArt*> all;
-    for (const PartArt& p : g.parts)
-      if (all.size() < 6) all.push_back(&p);
-    if (all.empty()) continue;
+  for (const GunArt& a : art()) {
+    std::vector<std::uint32_t> fitted;
+    for (const Fit& f : a.fits)
+      if (f.replaces && fitted.empty()) fitted.push_back(f.part);
+    for (std::size_t i = 0; i < a.fits.size() && fitted.size() < 5; i += a.fits.size() / 4 + 1)
+      fitted.push_back(a.fits[i].part);
+    if (fitted.empty()) continue;
     t = Clock::now();
-    const Drawing d = drawParts(all, 0.75f);
+    const FittedArt f = fittedArt(a, fitted);
+    const Drawing d = drawParts(f.parts, 0.75f);
     const double e = us(Clock::now() - t);
     std::size_t k = 0;
-    for (const PartArt* p : all) k += p->points.size() / 2;
+    for (const PartArt* p : f.parts) k += p->points.size() / 2;
     if (e > worst) worst = e, points = k, bytes = d.bytes.size();
     sum += e, ++n;
   }
-  std::printf("a new drawing of 6 parts: %.0f us on average, worst %.0f us (%zu points, %zu bytes)\n", sum / n, worst, points, bytes);
+  std::printf("a new drawing: %.0f us on average, worst %.0f us (%zu points, %zu bytes)\n", sum / n, worst, points, bytes);
   t = Clock::now();
   loadGunArt(artFile());
   std::printf("reading the art once: %.0f us\n", us(Clock::now() - t));

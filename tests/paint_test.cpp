@@ -120,6 +120,9 @@ TEST(Paint, TheGameReadsBackExactlyWhatWasDrawn) {
     std::vector<const PartArt*> every;
     for (const PartArt& p : gun.parts) all.push_back(draw(p, 0.75f)), every.push_back(&p);
     if (!every.empty()) all.push_back(drawParts(every, 0.75f));
+    every.clear();
+    for (const PartArt& p : gun.pieces) every.push_back(&p);
+    all.push_back(drawParts(every, 0.75f));
   }
   ASSERT_GT(all.size(), 700u);
   for (const Drawing& d : all) {

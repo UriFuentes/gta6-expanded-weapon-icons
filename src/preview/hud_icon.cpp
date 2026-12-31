@@ -55,25 +55,26 @@ void HudIcon::search(std::uintptr_t inside, std::uint64_t nowMs) {
 }
 
 void HudIcon::lookAtGun(const GunArt& gun, std::uint64_t nowMs) {
-  if (gun_ != &gun) parts_.clear(), lookAgainMs_ = 0;
+  if (gun_ != &gun) fitted_ = {}, lookAgainMs_ = 0;
   gun_ = &gun;
   if (nowMs < lookAgainMs_) return;
   lookAgainMs_ = nowMs + kLookEveryMs;
   const auto held = held_();
   // Put away, or not all there yet: it still has what it had.
   if (!held || held->name != gun.weapon || !held->hasObject || held->parts.empty()) return;
-  parts_.clear();
+  std::vector<std::uint32_t> numbers;
   std::string s = std::string(gun.name) + " in hand, parts";
   for (const HeldGun::Part& p : held->parts) {
     char b[12];
     std::snprintf(b, sizeof b, " %08X", p.name);
     s += b;
-    const auto known = std::ranges::find(gun.parts, p.name, &PartArt::part);
-    if (known != gun.parts.end() && std::ranges::find(parts_, &*known) == parts_.end())
-      parts_.push_back(&*known);
+    numbers.push_back(p.name);
   }
-  s += parts_.empty() ? ": nothing to draw" : ": drawing";
-  for (const PartArt* p : parts_) s += (p == parts_.front() ? " " : ", ") + std::string(p->name);
+  fitted_ = fittedArt(gun, numbers);
+  s += fitted_.parts.empty() ? ": nothing to draw" : fitted_.whole ? ": whole gun with" : ": drawing";
+  for (const Fit& f : gun.fits)
+    if (!fitted_.parts.empty() && std::ranges::find(numbers, f.part) != numbers.end())
+      s += std::string(" ") + f.name;
   if (s != saidParts_ && partLines_ < kMaxPartLines) ++partLines_, say(s);
   saidParts_ = std::move(s);
 }
@@ -82,6 +83,7 @@ void HudIcon::tick(std::uintptr_t inside, std::uint64_t nowMs) {
   if (picture_ && !isPicture(picture_)) {
     say("the picture is gone");
     hide();
+    pictureHidden_ = false;
     picture_ = 0;
   }
   if (!picture_) search(inside, nowMs);
@@ -91,7 +93,7 @@ void HudIcon::tick(std::uintptr_t inside, std::uint64_t nowMs) {
   const GunArt* gun = shown ? gunWithPicture(name) : nullptr;
   if (gun) lookAtGun(*gun, nowMs);
   else if (shown) sayUnknown(name);
-  if (!gun || parts_.empty()) return hide();
+  if (!gun || fitted_.parts.empty()) return hide();
   show(*gun, nowMs);
   check(nowMs);
 }
@@ -112,7 +114,28 @@ bool HudIcon::present() const {
          widgets::childNamed(panel_, kShapeName) == shape_;
 }
 
+// The game's picture goes on being what it is, only fully transparent.
+void HudIcon::hidePicture() {
+  std::int8_t now = -1;
+  if (!readAt(picture_ + widget::kOpacity, now)) return;
+  if (pictureHidden_ && now == 0) return;
+  pictureOpacity_ = now;  // also when the game has just set another one
+  if (!writeAt(picture_ + widget::kOpacity, std::int8_t{0})) return;
+  pictureHidden_ = true;
+  fns_.markDirty(ptr(picture_), widget::kDirtyColour);
+}
+
+void HudIcon::showPicture() {
+  if (!pictureHidden_) return;
+  pictureHidden_ = false;
+  std::int8_t now = 0;
+  if (!isPicture(picture_) || !readAt(picture_ + widget::kOpacity, now) || now != 0) return;
+  writeAt(picture_ + widget::kOpacity, pictureOpacity_);
+  fns_.markDirty(ptr(picture_), widget::kDirtyColour);
+}
+
 void HudIcon::hide() {
+  showPicture();
   if (visible_ && present()) fns_.setVisible(ptr(shape_), 0);
   visible_ = false;
 }
@@ -124,6 +147,7 @@ void HudIcon::show(const GunArt& gun, std::uint64_t nowMs) {
       std::abs(size[0] / size[1] / (gun.width / gun.height) - 1) > 0.02f)
     return hide();
   if (!present()) {
+    showPicture();
     visible_ = false;
     if (attachFailures_ >= kMaxAttachFailures) return;
     if (!attach(widgets::parentOf(picture_))) {
@@ -132,7 +156,9 @@ void HudIcon::show(const GunArt& gun, std::uint64_t nowMs) {
     }
   }
 
-  const int opacity = widgets::opacityOf(picture_);
+  const int opacity = pictureHidden_ && widgets::opacityOf(picture_) == 0
+                          ? (pictureOpacity_ < 0 ? 100 : std::min<int>(pictureOpacity_, 100))
+                          : widgets::opacityOf(picture_);
   if (opacity != opacity_) {
     writeAt(shape_ + widget::kOpacity, static_cast<std::int8_t>(opacity));
     fns_.markDirty(ptr(shape_), widget::kDirtyColour);
@@ -148,14 +174,16 @@ void HudIcon::show(const GunArt& gun, std::uint64_t nowMs) {
     fns_.invalidateLayout(ptr(shape_));
   }
   const float scale = size[0] / gun.width;
-  if (drawn_ != parts_ || drawnScale_ != scale) {
-    fns_.setDrawing(drawParts(parts_, scale));
-    drawn_.clear();
+  if (drawn_ != fitted_ || drawnScale_ != scale) {
+    fns_.setDrawing(drawParts(fitted_.parts, scale));
+    drawn_ = {};
+    paintsBefore_ = fns_.paintCount();
+    painted_ = false;
   }
   // A repaint asked for while hidden never happened: ask again when it reappears.
-  if (drawn_.empty() || resized || !visible_ || (onScreen == 1 && onScreen_ != 1))
+  if (drawn_.parts.empty() || resized || !visible_ || (onScreen == 1 && onScreen_ != 1))
     fns_.markDirty(ptr(shape_), widget::kDirtyShape);
-  drawn_ = parts_;
+  drawn_ = fitted_;
   drawnScale_ = scale;
   onScreen_ = onScreen;
   if (!visible_) {
@@ -163,6 +191,10 @@ void HudIcon::show(const GunArt& gun, std::uint64_t nowMs) {
     visible_ = true;
     shownMs_ = nowMs;
   }
+  // The picture goes once this very drawing has been painted, and stays if it never is.
+  painted_ = painted_ || fns_.paintCount() != paintsBefore_;
+  if (fitted_.whole && painted_) hidePicture();
+  if (!fitted_.whole) showPicture();
 }
 
 bool HudIcon::attach(std::uintptr_t panel) {
@@ -208,9 +240,8 @@ bool HudIcon::attach(std::uintptr_t panel) {
   shape_ = shape;
   onScreen_ = 0;
   opacity_ = -1;
-  drawn_.clear();
+  drawn_ = {};
   checked_ = false;
-  paintsBefore_ = fns_.paintCount();
   char b[60];
   std::snprintf(b, sizeof b, " (%u children)", count);
   say(std::string(found ? "drawing found again in " : "drawing added to ") +
@@ -222,6 +253,6 @@ bool HudIcon::attach(std::uintptr_t panel) {
 void HudIcon::check(std::uint64_t nowMs) {
   if (checked_ || !visible_ || nowMs - shownMs_ < kCheckMs) return;
   checked_ = true;
-  say(std::string(fns_.paintCount() != paintsBefore_ ? "parts on screen: " : "parts NOT painted: ") +
+  say(std::string(painted_ ? "parts on screen: " : "parts NOT painted: ") +
       widgets::describe(shape_, base_) + " beside " + widgets::describe(picture_, base_));
 }

@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "core/shape_path.h"
 
@@ -27,11 +28,24 @@ struct PartArt {
   std::span<const std::int16_t> points;  // x, y
   std::span<const PartMove> moves;
 };
+// What fitting a part does to the pieces of the gun.
+struct Fit {
+  std::uint32_t part;
+  std::uint32_t as;       // the part whose pieces stand for it, mostly itself
+  const char* name;
+  std::uint32_t removes;  // one bit for each piece of the plain gun
+  bool replaces;          // the game's picture is wrong with it
+};
 struct GunArt {
   std::uint32_t weapon;
   const char* name;
   std::uint64_t hudPicture;
-  std::span<const PartArt> parts;
+  std::span<const PartArt> parts;     // to go on top of the game's picture
+  // The whole gun in pieces, for when the game's picture is wrong. Those of the plain gun have a
+  // number in `plain`, the others are -1 there and belong to PartArt::part.
+  std::span<const PartArt> pieces;
+  std::span<const std::int32_t> plain;
+  std::span<const Fit> fits;
   // Every HUD picture of a gun is this large.
   static constexpr float width = 512, height = 128;
 };
@@ -41,5 +55,13 @@ bool loadGunArt(std::span<const std::byte> file);
 std::span<const GunArt> allGunArt();
 // The gun with this HUD picture, or null.
 const GunArt* gunWithPicture(std::uint64_t picture);
+// What to draw for a gun with these parts fitted. `whole`: instead of the game's picture, not on
+// top of it.
+struct FittedArt {
+  bool whole = false;
+  std::vector<const PartArt*> parts;
+  bool operator==(const FittedArt&) const = default;
+};
+FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted);
 // The drawing of these parts together, lowest first, `scale` UI units to a pixel of the picture.
 Drawing drawParts(std::span<const PartArt* const> parts, float scale);
