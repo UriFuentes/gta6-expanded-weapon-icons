@@ -45,6 +45,14 @@ def painted():
         if len(main)>1: main=sorted((m for m in main if not about(m).get('name')),key=lambda m:about(m).get('price') or 0)[:1]
         u['key']=main or own; assert main and len(main)==1 or not main and len(own)>1,(u['name'],main,own)
     return sorted(U,key=lambda u:u['id']),sorted({num(m) for m,d in D.items() if (d.get('category_name') or '').startswith(('Modify > Cosmetics > Wraps','Modify > Cosmetics > Colors > Primary Frame'))})
+def kits():
+    """[(number, [parts])]: a gun that came as one of the game's sets has only the number of the set fitted in the inventory, not the parts"""
+    import zipfile
+    o={}
+    for l in zipfile.ZipFile(f'{ART}/source/wdata/w.zip').read('weapons.jsonl').decode('utf8').split('\n'):
+        for k in (json.loads(l).get('kits') or []) if l.strip() else []:
+            v=[num(m['mod']) for m in k['mods']]; assert v and o.setdefault(num(k['catalog_id']),v)==v,k['catalog_id']
+    return sorted(o.items())
 def name(e): return e['models'][-1].removeprefix('w_').removeprefix('at_')
 def num(m):
     if m.startswith('0x'): return int(m,16)
@@ -86,17 +94,18 @@ if __name__=='__main__':
             for x,(dx,dy) in p['moves'].items(): T['moves'].append(struct.pack('<I2h',num(x),round(dx*Q),round(dy*Q)))
         F={f['part']:f for f in pj['fits']}
         for m,to in [(m,m) for m in F]+[(m,e['same_as']) for m,e in A.items() if e.get('same_as') in F]: f=F[to]; T['fits'].append(struct.pack('<5I',num(m),num(to),s(name(A[m])),f['removes'],int(f['replaces'])))
-        T['guns'].append(struct.pack('<Q8I',int(g['icon_hud'],16),int(g['weapon_hash'],16),s(g['name']),first,len(T['parts'])-first,fp,len(T['pieces'])-fp,ff,len(T['fits'])-ff)); J.append(dict(folder=d,spec=g['spec'],icon=g['icon_hud'],parts=js))
+        w=g['wheel_from_R']; T['guns'].append(struct.pack('<2Q9I4fI',int(g['icon_hud'],16),int(g['icon_wheel'],16),int(g['weapon_hash'],16),num(g['spec']),s(g['name']),first,len(T['parts'])-first,fp,len(T['pieces'])-fp,ff,len(T['fits'])-ff,w['r'],w['ox'],w['oy'],Image.open(f"{tex}/{g['icon_wheel']}_m0.png").width,0)); J.append(dict(folder=d,spec=g['spec'],icon=g['icon_hud'],parts=js))
     K=('guns','parts','pieces','fits','skins','arts','moves','layers','numbers','rings')
     def write(file):
         t=bytes(text)+b'\0'*(len(text)%2); rg=T['rings']+[b'\0\0']*(len(T['rings'])%2); q={**T,'rings':rg}; cnt=[len(q[k]) for k in K]+[np_,len(t)]
-        data=b'WPA3'+struct.pack('<13I',0,*cnt)+b''.join(b''.join(q[k]) for k in K+('points',))+t; open(out+'/'+file,'wb').write(data); print(file,dict(zip(K+('values','text'),cnt)),len(data)/1e6,'MB')
-    T['skins']=[]; T['numbers']=[]; write('gun_art_plain.bin')
-    U,cover=painted()
+        data=b'WPA5'+struct.pack('<13I',len(T['kits']),*cnt)+b''.join(b''.join(q[k]) for k in K[:5]+('kits',)+K[5:]+('points',))+t; open(out+'/'+file,'wb').write(data); print(file,dict(zip(K+('values','text'),cnt)),len(data)/1e6,'MB')
     def numbers(v):
         f=len(T['numbers']); T['numbers']+=[struct.pack('<I',x) for x in v]; return f,len(v)
+    T['skins']=[]; T['numbers']=[]; T['kits']=[struct.pack('<3I',k,*numbers(v)) for k,v in kits()]; write('gun_art_plain.bin')
+    U,cover=painted()
     cov=numbers(cover); at={g['spec']:i for i,(_,g) in enumerate(G)}; assert all(int(G[at[u['spec']]][1]['weapon_hash'],16)==int(u['weapon'],16) for u in U)
     for u in U:
-        L=[(c,r) for c,r in json.load(open(f"{ART}/unique/fl/{u['id']}.json"))]; i,_=art(L,1,0); T['skins'].append(struct.pack('<9I',at[u['spec']],s(u['name']),i,*numbers([num(m) for m in u['key']]),*numbers([num(m) for m in u['kit']]),*cov))
+        L=[(c,r) for c,r in json.load(open(f"{ART}/unique/fl/{u['id']}.json"))]; i,_=art(L,1,0); f=f"{ART}/unique/fl_wheel/{u['id']}.json"; iw=art([(c,r) for c,r in json.load(open(f))],1,0)[0] if os.path.exists(f) else i   # the wheel shows the guns from the other side: lettering that was turned round for the HUD is as on the card there
+        T['skins'].append(struct.pack('<10I',at[u['spec']],s(u['name']),i,iw,*numbers([num(m) for m in u['key']]),*numbers([num(m) for m in u['kit']]),*cov))
     write('gun_art.bin'); json.dump(J,open(out+'/art.json','w')); json.dump(U,open(out+'/unique.json','w'))
     pts=sorted((p['points'],g['spec'],p['mod']) for g in J for p in g['parts']); print('points per part, median',pts[len(pts)//2][0],'most',pts[-4:]); print('%.0f s'%(time.time()-t0))

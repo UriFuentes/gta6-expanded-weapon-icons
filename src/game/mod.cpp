@@ -118,10 +118,9 @@ bool probeStart(const ImageInfo& image) {
     if (state == EntryState::original) continue;
     char b[160];
     std::snprintf(b, sizeof b, "code at rva 0x%08X %s: %s", f.rva,
-                  state == EntryState::hooked ? "hooked by another mod, used as it is" : "unexpected",
-                  bytesText(live).c_str());
+                  stateText(state), bytesText(live).c_str());
     logLine(b);
-    if (state == EntryState::hooked) continue;
+    if (state != EntryState::unknown) continue;
     if (f.rva == rva::kWords.rva) words = false;
     else usable = false;
   }

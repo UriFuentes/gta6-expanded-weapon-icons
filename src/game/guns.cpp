@@ -141,6 +141,96 @@ std::optional<HeldGun> GunReader::readHeld() const {
   return h;
 }
 
+namespace {
+
+void markedParts(const GunFns& fns, std::uintptr_t map, const ItemData& in, int depth,
+                 std::vector<std::uint32_t>& out) {
+  std::uintptr_t list = 0, items = 0;
+  std::uint16_t count = 0;
+  if (depth >= kMaxDepth || !in.id[0] || !in.id[1] ||
+      !guardedCall(list, fns.childrenOf, map, in.id.data()) || !list ||
+      !readAt(list + 0x08, items) || !readAt(list + 0x10, count))
+    return;
+  for (std::uint16_t i = 0; i < count && i < 256; ++i) {
+    std::uintptr_t it = 0;
+    std::uint8_t marks = 0;
+    ItemData d;
+    if (!readAt(items + i * 8ull, it) || !readItem(it, d) || d.category == category::kAmmo ||
+        !readAt(it + item::kMarks, marks) || !(marks & item::kFitted))
+      continue;
+    out.push_back(d.name);
+    markedParts(fns, map, d, depth + 1, out);
+  }
+}
+
+}  // namespace
+
+std::array<std::uint64_t, 2> GunReader::heldId() const {
+  std::uintptr_t ped = 0, weapons = 0;
+  std::uint32_t ped_ = 0;
+  std::array<std::uint64_t, 2> id{};
+  if (!readAt(fns_.playerPed, ped) || !ped || !readAt(ped + held::kPedId, ped_) ||
+      !guardedCall(weapons, fns_.pedWeapons, ped_) || !weapons ||
+      !readAt(weapons + held::kSelection + held::kSelectedId, id))
+    return {};
+  return id;
+}
+
+std::vector<CarriedGun> GunReader::readGuns(std::span<const std::uint32_t> names) const {
+  std::uintptr_t inv = 0, map = 0, guns = 0, loadout = 0;
+  std::uint32_t count = 0, owner = 0;
+  std::array<std::uint64_t, 2> loadoutId{};
+  if (!guardedCall(inv, fns_.playerInventory) || !inv || !readAt(inv + inventory::kMap, map) ||
+      !map || !readAt(inv + inventory::kOwner, owner) || !readAt(inv + inventory::kGuns, guns) ||
+      !readAt(inv + inventory::kGunCount, count) || count > 1024)
+    return {};
+  if (readAt(inv + inventory::kRoots, loadout) && loadout) readAt(loadout + item::kId, loadoutId);
+
+  // What hangs on the player's body, the gun in hand included.
+  std::vector<std::array<std::uint64_t, 2>> onBody{heldId()};
+  std::uintptr_t ped = 0, weapons = 0, places = 0;
+  std::uint32_t pedId = 0;
+  if (readAt(fns_.playerPed, ped) && ped && readAt(ped + held::kPedId, pedId) &&
+      guardedCall(weapons, fns_.pedWeapons, pedId) && weapons &&
+      readAt(weapons + held::kSelection + held::kPlaces, places) && places)
+    for (std::uint32_t i = 0; i < held::kPlaceCount; ++i) {
+      std::uint8_t at = 0xFF;
+      std::uintptr_t place = 0;
+      std::array<std::uint64_t, 2> id{};
+      if (readAt(weapons + held::kSelection + held::kPlaceIndex + i, at) && at != 0xFF &&
+          readAt(places + at * 8ull, place) && place && readAt(place + held::kPlaceId, id))
+        onBody.push_back(id);
+    }
+
+  std::vector<CarriedGun> out;
+  for (std::uint32_t i = 0; i < count; ++i) {
+    std::uintptr_t it = 0;
+    ItemData d;
+    if (!readAt(guns + i * 8ull, it) || !readItem(it, d) || d.category != category::kWeapon ||
+        std::ranges::find(names, d.name) == names.end())
+      continue;
+    CarriedGun g{.id = d.id, .name = d.name, .slot = d.slot};
+    std::uint8_t marks = 0;
+    g.marked = readAt(it + item::kMarks, marks) && (marks & item::kFitted);
+    g.atHand = d.id[0] && std::ranges::find(onBody, d.id) != onBody.end();
+    // The game's rule, at 0x004E2E40. Guns the player owns are with them while they lie in the
+    // loadout; for others the gun itself says who has it.
+    if (d.slot == inventory::kOwnedWeapons) {
+      std::uintptr_t up = it;
+      std::array<std::uint64_t, 2> id{};
+      for (int n = 0; n < kMaxDepth && loadoutId[0] && readAt(up + item::kParent, up) && up; ++n)
+        if (readAt(up + item::kId, id) && id == loadoutId) g.equipped = true;
+    } else {
+      std::uint32_t with = 0;
+      g.equipped = readAt(it + item::kWith, with) && with && with == owner;
+    }
+    markedParts(fns_, map, d, 0, g.parts);
+    std::ranges::sort(g.parts);
+    out.push_back(std::move(g));
+  }
+  return out;
+}
+
 std::string GunReader::wordsOf(std::uint32_t label) const {
   const std::uint32_t table[2]{0, 0xFFFFFFFF};
   const char* text = nullptr;

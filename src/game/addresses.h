@@ -89,7 +89,10 @@ inline constexpr std::uint32_t kRenderSlot = 0xF8;            // a widget is abo
 inline constexpr Entry kPanelRender{0x06310470 + kRenderSlot, 0x00591980};
 inline constexpr Entry kControlRender{0x063100A0 + kRenderSlot, 0x00591980};
 inline constexpr Entry kImageRender{0x0619DBA0 + kRenderSlot, 0x022CAA20};
-inline constexpr std::array kEntries{kMinimapTick, kPanelRender, kControlRender, kImageRender};
+// The wheel has a per-frame function of its own, but the game only calls it while a short timer runs.
+inline constexpr Entry kWheelTick{0x063108E8, 0x058C2540};
+inline constexpr std::uint32_t kWheelVtable = 0x06310820;
+inline constexpr std::array kEntries{kWheelTick, kMinimapTick, kPanelRender, kControlRender, kImageRender};
 
 inline constexpr std::uint32_t kTextVtable = 0x061A2C90;
 inline constexpr std::uint32_t kPagedTextVtable = 0x061A38E0;
@@ -131,17 +134,31 @@ inline constexpr std::array<std::uint32_t, 4> kGunPicture{0xFDFA48E7, 0x7EF48C91
                                                           0x8EB61EEF};
 }  // namespace hud
 
+// And on the weapon wheel: the picture of a gun, the panel it is in with the ammunition, its sector
+// of the wheel, the wheel. The sectors have a name each.
+namespace wheel {
+inline constexpr std::uint32_t kGunPicture = 0xFDFA48E7, kPanel = 0x9B7884F6, kWheel = 0x4A831F7B;
+}  // namespace wheel
+
 namespace inventory {
 inline constexpr std::uint32_t kMap = 0x10;    // ptr to the container map
 inline constexpr std::uint32_t kRoots = 0x70;  // 13 item ptrs
 inline constexpr std::uint32_t kRootCount = 13;
 inline constexpr std::uint32_t kMapRoot = 0x70;  // in the map: one more root item
+inline constexpr std::uint32_t kOwner = 0x08;     // u32, whose it is
+inline constexpr std::uint32_t kGunCount = 0x3B4;  // u32
+inline constexpr std::uint32_t kGuns = 0x3B8;      // ptr to that many item ptrs
+inline constexpr std::uint32_t kOwnedWeapons = 0x7A78C04D;  // "slotid_owned_weapons_0"
 }  // namespace inventory
 
 namespace item {
 inline constexpr std::uint32_t kId = 0x20;    // two u64
+inline constexpr std::uint32_t kParent = 0x30;  // ptr
 inline constexpr std::uint32_t kInfo = 0x38;  // ptr
 inline constexpr std::uint32_t kSlot = 0x40;  // name hash
+inline constexpr std::uint32_t kMarks = 0x44;  // u8
+inline constexpr std::uint8_t kFitted = 1;     // of a part: it is the one on the gun
+inline constexpr std::uint32_t kWith = 0x5C;   // guns: u32, whose inventory it is with
 }  // namespace item
 
 namespace item_info {
@@ -165,6 +182,13 @@ inline constexpr std::uint32_t kLabel = 0x4C;   // in that: name hash of the lab
 namespace held {
 inline constexpr std::uint32_t kPedId = 0x9C;        // also on objects
 inline constexpr std::uint32_t kSelection = 0x1410;  // in the ped's weapons
+// From the selection on: the id of the gun in the right hand, and the places on the body a gun can
+// be in, as an index for each into a list of ptrs.
+inline constexpr std::uint32_t kSelectedId = 0xB8;   // two u64
+inline constexpr std::uint32_t kPlaces = 0x78;       // ptr
+inline constexpr std::uint32_t kPlaceIndex = 0x88;   // u8 each, 0xFF = nothing there
+inline constexpr std::uint32_t kPlaceCount = 18;
+inline constexpr std::uint32_t kPlaceId = 0x08;      // in a place: two u64
 inline constexpr std::uint32_t kHandle = 0x18;       // u32
 inline constexpr std::uint32_t kNoHandle = 0x1FFFF;
 inline constexpr std::uint32_t kPoolObjects = 0x00;  // ptr

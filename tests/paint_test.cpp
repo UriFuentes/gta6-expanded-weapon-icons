@@ -192,8 +192,9 @@ TEST(Paint, PaintsOnlyWhenShownAndDirty) {
     auto** vt = *reinterpret_cast<void***>(w.data());
     reinterpret_cast<void (*)(void*, void*)>(vt[31])(w.data(), &w);
   };
-  paintSet(draw(art()[0].parts[0], 1));
-  const auto before = paintCount();
+  const auto at = reinterpret_cast<std::uintptr_t>(w.data());
+  paintSet(at, draw(art()[0].parts[0], 1));
+  const auto before = paintCount(at);
   gAttached = 0;
   w[widget::kShown] = 1;
   render();
@@ -204,7 +205,17 @@ TEST(Paint, PaintsOnlyWhenShownAndDirty) {
   EXPECT_TRUE(gCaptured);
   w[widget::kShown] = 0;
   render();
-  EXPECT_EQ(paintCount(), before + 1);
+  EXPECT_EQ(paintCount(at), before + 1);
+  // Another shape has nothing to show yet, and this one nothing any more once it is forgotten.
+  std::vector<std::uint8_t> other(0x178);
+  ASSERT_TRUE(paintAdoptShape(reinterpret_cast<std::uintptr_t>(other.data())));
+  EXPECT_EQ(paintCount(reinterpret_cast<std::uintptr_t>(other.data())), 0u);
+  paintForget(at);
+  w[widget::kShown] = 1;
+  gAttached = 0;
+  render();
+  EXPECT_EQ(gAttached, 0);
+  EXPECT_EQ(paintCount(at), 0u);
   // Every other entry is still the game's own.
   const auto* vt = *reinterpret_cast<std::uintptr_t**>(w.data());
   const auto* game = reinterpret_cast<std::uintptr_t*>(kBase + rva::kShapeVtable);

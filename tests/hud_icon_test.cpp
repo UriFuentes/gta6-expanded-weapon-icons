@@ -10,11 +10,11 @@
 #include "game/addresses.h"
 #include "game/widgets.h"
 #include "art.h"
+#include "fake_ui.h"
 #include "preview/hud_icon.h"
 
 namespace {
 
-constexpr std::uintptr_t kBase = 0x7000000000;
 constexpr std::uint64_t kDuke = 0x8539528545AF0273, kMediator = 0x7391AC4D9546628D,
                         kOther = 0x1122334455667788, kRifle = 0x25224C982D7DCC10;
 constexpr std::uint32_t kRifleGun = 0x90B5D44C, kPistolBarrel = 0x0D9EE64F, kFixedStock = 0x0ACBC3F4,
@@ -22,70 +22,12 @@ constexpr std::uint32_t kRifleGun = 0x90B5D44C, kPistolBarrel = 0x0D9EE64F, kFix
 constexpr std::uint32_t kDukeGun = 0x62FDA717, kLong = 0x68553697, kShort = 0x91F589DF;
 constexpr std::uint32_t kFrame = 0x9BA8CBFE, kSight = 0x79C256CF, kSlide = 0xD2E336FE;
 
-template <class T>
-void put(std::uintptr_t w, std::size_t at, T v) { std::memcpy(reinterpret_cast<void*>(w + at), &v, sizeof v); }
-template <class T>
-T get(std::uintptr_t w, std::size_t at) { T v; std::memcpy(&v, reinterpret_cast<void*>(w + at), sizeof v); return v; }
-std::uintptr_t u(const void* p) { return reinterpret_cast<std::uintptr_t>(p); }
-
-struct World {
-  std::deque<std::vector<std::uint8_t>> widgets;
-  std::deque<std::vector<std::uintptr_t>> lists;
-  int heap = 0, made = 0, drawings = 0, repaints = 0;
-  bool canInsert = true, paints = true;
-  int colours = 0;
-  Drawing drawing;
+struct World : FakeUi {
   std::optional<HeldGun> held;
   std::vector<std::string> log;
   std::uintptr_t root, minimap, group, control, panel, picture;
 };
 World* g = nullptr;
-
-std::uintptr_t make(std::uint32_t cls, std::uint32_t name, std::array<float, 2> size) {
-  const auto w = u(g->widgets.emplace_back(0x200).data());
-  put(w, 0, kBase + cls);
-  put(w, widget::kNameHash, name);
-  put(w, widget::kSize, size);
-  put(w, widget::kShown, std::uint8_t{1});
-  put(w, widget::kOpacity, std::int8_t{100});
-  return w;
-}
-void add(std::uintptr_t panel, std::uintptr_t child, std::uint32_t spare = 0) {
-  const auto n = get<std::uint32_t>(panel, widget::kChildCount);
-  auto& l = g->lists.emplace_back(n + 1 + spare);
-  if (n) std::memcpy(l.data(), reinterpret_cast<void*>(get<std::uintptr_t>(panel, widget::kChildren)), n * 8ull);
-  l[n] = child;
-  put(panel, widget::kChildren, u(l.data()));
-  put(panel, widget::kChildCount, n + 1);
-  put(panel, widget::kChildCapacity, n + 1 + spare);
-  put(child, widget::kParent, panel);
-}
-
-HudFns fns() {
-  return {[]() -> void* { ++g->made; return reinterpret_cast<void*>(make(rva::kShapeVtable, 0, {})); },
-          [](void* panel, void* child, std::uint32_t) -> std::uint8_t {
-            EXPECT_EQ(g->heap, 1);
-            const auto n = get<std::uint32_t>(u(panel), widget::kChildCount);
-            if (!g->canInsert) return 0;
-            EXPECT_LT(n, get<std::uint32_t>(u(panel), widget::kChildCapacity));
-            put(get<std::uintptr_t>(u(panel), widget::kChildren), n * 8, u(child));
-            put(u(panel), widget::kChildCount, n + 1);
-            put(u(child), widget::kParent, u(panel));
-            return 1;
-          },
-          [](void*, std::uint32_t f) {
-            g->repaints += f == widget::kDirtyShape && g->paints;
-            g->colours += f == widget::kDirtyColour;
-          },
-          [](void* w, std::uint8_t v) { put(u(w), widget::kShown, v); },
-          [](void*) {},
-          [](void* saved, std::uint32_t) -> void* { ++g->heap; put(u(saved), 0, std::uintptr_t{5}); return nullptr; },
-          [](std::uintptr_t saved) { --g->heap; EXPECT_EQ(saved, 5u); },
-          [](std::uint64_t, std::uint64_t n) -> void* { return g->lists.emplace_back(n / 8).data(); },
-          [](std::uintptr_t) { return true; },
-          [](Drawing d) { g->drawing = std::move(d); ++g->drawings; },
-          [] { return static_cast<std::uint32_t>(g->repaints); }};
-}
 
 HeldGun gun(std::uint32_t name, std::vector<std::uint32_t> parts, bool object = true) {
   HeldGun h{.name = name, .hasObject = object};
@@ -98,6 +40,7 @@ class HudIconTest : public ::testing::Test {
   HudIconTest() {
     art();
     g = &world;
+    ui = &world;
     world.root = make(rva::kPanelVtable, 1, {3840, 2160});
     world.minimap = make(0x1234, 2, {500, 500});
     world.group = make(rva::kPanelVtable, 0x8EB61EEF, {416, 190});
@@ -118,12 +61,12 @@ class HudIconTest : public ::testing::Test {
     put(world.picture, widget::kPicture, kRifle);
     world.held = gun(kRifleGun, std::move(parts));
   }
-  int pictureOpacity() const { return get<std::int8_t>(world.picture, widget::kOpacity); }
+  int pictureOpacity() const { return seenOpacity(world.picture); }
   bool shown() const { return shape() && widgets::isShown(shape()); }
 
   World world;
   std::uint64_t now = 100000;
-  HudIcon icon{fns(), [] { return g->held; }, kBase, [](const std::string& s) { g->log.push_back(s); }};
+  HudIcon icon{fakeFns(), [] { return g->held; }, kBase, [](const std::string& s) { g->log.push_back(s); }};
 };
 
 }  // namespace
@@ -228,6 +171,7 @@ TEST_F(HudIconTest, FollowsAnOpacityTheGameSetsMeanwhile) {
   run(40);
   EXPECT_EQ(pictureOpacity(), 0);
   EXPECT_EQ(get<std::int8_t>(shape(), widget::kOpacity), 40);
+  EXPECT_EQ(get<std::int8_t>(world.picture, widget::kOpacity), 40);  // never changed
   world.held = gun(kRifleGun, {kMagpull});
   run();
   EXPECT_EQ(pictureOpacity(), 40);

@@ -6,16 +6,19 @@
 #include <string>
 
 #include "game/addresses.h"
+#include "game/image.h"
 
 // What is at the start of a game function when the probe looks.
 enum class EntryState {
   original,
+  runner,  // the game's own, with the runner's change to how it finds its thread's storage
   hooked,  // starts with another mod's jump; calling it goes through that mod, as the game does
   unknown,
 };
 
 inline EntryState checkEntry(const rva::Bytes16& live, const rva::Bytes16& expected) {
   if (live == expected) return EntryState::original;
+  if (codeMatches(live, expected)) return EntryState::runner;
   std::size_t jump = 0;
   if (live[0] == 0xE9) jump = 5;                                       // jmp rel32
   else if (live[0] == 0xFF && live[1] == 0x25) jump = 6;               // jmp [rip + x]
@@ -28,6 +31,16 @@ inline EntryState checkEntry(const rva::Bytes16& live, const rva::Bytes16& expec
   for (std::size_t i = jump; i < live.size(); ++i)
     if (live[i] != expected[i] && live[i] != 0x90 && live[i] != 0xCC) return EntryState::unknown;
   return EntryState::hooked;
+}
+
+// For the log.
+inline const char* stateText(EntryState state) {
+  switch (state) {
+    case EntryState::original: return "as expected";
+    case EntryState::runner: return "changed by the runner, as expected";
+    case EntryState::hooked: return "hooked by another mod, used as it is";
+    default: return "unexpected";
+  }
 }
 
 inline std::string bytesText(const rva::Bytes16& bytes) {

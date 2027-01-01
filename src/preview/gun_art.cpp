@@ -10,12 +10,14 @@ namespace {
 // The file: this header, the tables in the order of the counts, then the texts.
 struct Header {
   char magic[4];
-  std::uint32_t zero;
+  std::uint32_t kits;  // their table comes after the skins
   std::uint32_t guns, parts, pieces, fits, skins, arts, moves, layers, numbers, rings, values, chars;
 };
 struct GunRecord {
-  std::uint64_t picture;
-  std::uint32_t weapon, name, firstPart, parts, firstPiece, pieces, firstFit, fits;
+  std::uint64_t picture, wheelPicture;
+  std::uint32_t weapon, item, name, firstPart, parts, firstPiece, pieces, firstFit, fits;
+  float scale, x0, y0, width;
+  std::uint32_t zero;
 };
 struct PartRecord {
   std::uint32_t part, name, art, firstMove, moves;
@@ -29,13 +31,16 @@ struct FitRecord {
   std::uint32_t part, as, name, removes, replaces;
 };
 struct SkinRecord {
-  std::uint32_t gun, name, art, firstKey, keys, firstKit, kit, firstCover, covers;
+  std::uint32_t gun, name, art, wheelArt, firstKey, keys, firstKit, kit, firstCover, covers;
+};
+struct KitRecord {
+  std::uint32_t kit, firstPart, parts;
 };
 struct ArtRecord {
   std::uint32_t firstLayer, layers, firstRing, rings, firstValue, values, under, order;
 };
-static_assert(sizeof(Header) == 56 && sizeof(GunRecord) == 40 && sizeof(PartRecord) == 20 &&
-              sizeof(PieceRecord) == 24 && sizeof(FitRecord) == 20 && sizeof(SkinRecord) == 36 &&
+static_assert(sizeof(Header) == 56 && sizeof(GunRecord) == 72 && sizeof(PartRecord) == 20 &&
+              sizeof(PieceRecord) == 24 && sizeof(FitRecord) == 20 && sizeof(SkinRecord) == 40 && sizeof(KitRecord) == 12 &&
               sizeof(ArtRecord) == 32 && sizeof(ArtLayer) == 8 && sizeof(PartMove) == 8);
 
 constexpr std::size_t kMaxFills = 62;  // a style number takes one byte
@@ -45,6 +50,7 @@ std::vector<PartArt> gParts, gPieces;
 std::vector<std::int32_t> gPlain;
 std::vector<Fit> gFits;
 std::vector<PaintedGun> gPainted;
+std::vector<Kit> gKits;
 
 struct Reader {
   std::span<const std::byte> left;
@@ -74,15 +80,17 @@ bool slice(std::span<const T> all, std::uint32_t first, std::uint32_t n, std::sp
 bool loadGunArt(std::span<const std::byte> file) {
   gGuns.clear();
   gPainted.clear();
+  gKits.clear();
   Reader r{file};
   const auto head = r.take<Header>(1);
-  if (!r.ok || std::memcmp(head[0].magic, "WPA3", 4) != 0) return false;
+  if (!r.ok || std::memcmp(head[0].magic, "WPA5", 4) != 0) return false;
   const Header& h = head[0];
   const auto guns = r.take<GunRecord>(h.guns);
   const auto parts = r.take<PartRecord>(h.parts);
   const auto pieces = r.take<PieceRecord>(h.pieces);
   const auto fits = r.take<FitRecord>(h.fits);
   const auto skins = r.take<SkinRecord>(h.skins);
+  const auto kits = r.take<KitRecord>(h.kits);
   const auto arts = r.take<ArtRecord>(h.arts);
   const auto moves = r.take<PartMove>(h.moves);
   const auto layers = r.take<ArtLayer>(h.layers);
@@ -128,7 +136,8 @@ bool loadGunArt(std::span<const std::byte> file) {
     f.push_back({q.part, q.as, &chars[q.name], q.removes, q.replaces != 0});
   }
   for (const GunRecord& q : guns) {
-    GunArt o{q.weapon, nullptr, q.picture, {}, {}, {}, {}};
+    GunArt o{q.weapon, nullptr, q.picture, q.item, {q.wheelPicture, q.scale, q.x0, q.y0, q.width}, {}, {}, {}, {}};
+    if (!(q.scale > 0) || !(q.width > 0)) return false;
     if (q.name >= chars.size() || !slice(std::span<const PartArt>(p), q.firstPart, q.parts, o.parts) ||
         !slice(std::span<const PartArt>(s), q.firstPiece, q.pieces, o.pieces) ||
         !slice(std::span<const std::int32_t>(plain), q.firstPiece, q.pieces, o.plain) ||
@@ -139,13 +148,17 @@ bool loadGunArt(std::span<const std::byte> file) {
   }
   for (const SkinRecord& q : skins) {
     if (q.gun >= g.size()) return false;
-    PaintedGun o{&g[q.gun], {}, {}, {}, {}};  // g does not grow any more
-    if (!readArt(0, q.name, q.art, o.art) || !slice(numbers, q.firstKey, q.keys, o.key) ||
+    PaintedGun o{&g[q.gun], {}, {}, {}, {}, {}};  // g does not grow any more
+    if (!readArt(0, q.name, q.art, o.art) || !readArt(0, q.name, q.wheelArt, o.wheelArt) ||
+        !slice(numbers, q.firstKey, q.keys, o.key) ||
         !slice(numbers, q.firstKit, q.kit, o.kit) ||
         !slice(numbers, q.firstCover, q.covers, o.cover) || o.key.empty())
       return false;
     u.push_back(o);
   }
+  std::vector<Kit> k;
+  for (const KitRecord& q : kits)
+    if (k.push_back({q.kit, {}}); !slice(numbers, q.firstPart, q.parts, k.back().parts)) return false;
   // Moving keeps their places in memory, so the guns' views stay good.
   gParts = std::move(p);
   gPieces = std::move(s);
@@ -153,14 +166,34 @@ bool loadGunArt(std::span<const std::byte> file) {
   gFits = std::move(f);
   gGuns = std::move(g);
   gPainted = std::move(u);
+  gKits = std::move(k);
   return true;
 }
 
 std::span<const GunArt> allGunArt() { return gGuns; }
 std::span<const PaintedGun> allPaintedGuns() { return gPainted; }
+std::span<const Kit> allKits() { return gKits; }
+
+std::vector<std::uint32_t> withoutKits(std::span<const std::uint32_t> fitted) {
+  std::vector<std::uint32_t> out;
+  const auto add = [&](std::uint32_t n) {
+    if (std::ranges::find(out, n) == out.end()) out.push_back(n);
+  };
+  for (std::uint32_t n : fitted) {
+    const auto k = std::ranges::find(gKits, n, &Kit::number);
+    if (k == gKits.end()) add(n);
+    else std::ranges::for_each(k->parts, add);
+  }
+  return out;
+}
 
 const GunArt* gunWithPicture(std::uint64_t picture) {
   const auto g = std::ranges::find(gGuns, picture, &GunArt::hudPicture);
+  return g == gGuns.end() ? nullptr : &*g;
+}
+
+const GunArt* gunWithWheelPicture(std::uint64_t picture) {
+  const auto g = std::ranges::find(gGuns, picture, [](const GunArt& x) { return x.wheel.picture; });
   return g == gGuns.end() ? nullptr : &*g;
 }
 
@@ -233,11 +266,13 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
   return o;
 }
 
-Drawing drawParts(std::span<const PartArt* const> parts, float scale,
+Drawing drawParts(std::span<const PartArt* const> parts, const Placing& at,
                   std::span<const std::uint32_t> unseen) {
   std::vector<const PartArt*> sorted(parts.begin(), parts.end());
   std::ranges::stable_sort(sorted, {}, &PartArt::order);
-  const float k = scale / 8;
+  const float kx = at.xScale / 8, ky = at.yScale / 8;
+  // Mirrored outlines are drawn backwards, so that holes and outlines run the same ways as ever.
+  const bool backwards = kx * ky < 0;
   ShapePainter p;
   const auto draw = [&](const PartArt& a, bool rim) {
     int dx = 0, dy = 0;
@@ -250,9 +285,11 @@ Drawing drawParts(std::span<const PartArt* const> parts, float scale,
       const bool wanted = (layer++ < a.under) == rim;
       if (wanted) p.fillLayer(l.argb, kMaxFills);
       for (std::uint32_t i = 0; i < l.rings; ++i, ++ring)
-        for (int n = 0; n < a.rings[ring]; ++n, point += 2) {
+        for (int n = 0, all = a.rings[ring]; n < all; ++n, point += 2) {
           if (!wanted) continue;
-          const float x = (a.points[point] + dx) * k, y = (a.points[point + 1] + dy) * k;
+          const std::size_t from = backwards ? point + 2 * (all - 1 - 2 * n) : point;
+          const float x = (a.points[from] + dx) * kx + at.x0,
+                      y = (a.points[from + 1] + dy) * ky + at.y0;
           n ? p.line(x, y) : p.move(x, y);
         }
     }
@@ -262,6 +299,21 @@ Drawing drawParts(std::span<const PartArt* const> parts, float scale,
   return p.finish();
 }
 
+Drawing drawParts(std::span<const PartArt* const> parts, float scale,
+                  std::span<const std::uint32_t> unseen) {
+  return drawParts(parts, Placing{scale, scale}, unseen);
+}
+
 Drawing drawFitted(const FittedArt& art, float scale) {
   return drawParts(art.parts, scale, art.painted ? art.unique->kit : std::span<const std::uint32_t>{});
+}
+
+Drawing drawOnWheel(const GunArt& gun, const FittedArt& art, float scale) {
+  const WheelPicture& w = gun.wheel;
+  const Placing at{-w.scale * scale, w.scale * scale, (w.scale * GunArt::width + w.x0) * scale,
+                   w.y0 * scale};
+  if (!art.painted) return drawParts(art.parts, at);
+  std::vector<const PartArt*> parts = art.parts;
+  std::ranges::replace(parts, &art.unique->art, &art.unique->wheelArt);
+  return drawParts(parts, at, art.unique->kit);
 }

@@ -20,7 +20,7 @@ constexpr std::uint32_t kPart = 0x77;
 
 struct Fake {
   static inline Fake* now = nullptr;
-  Buf inv = Buf(0x200), map = Buf(0x100), ped = Buf(0x100), weapons = Buf(0x1500);
+  Buf inv = Buf(0x400), map = Buf(0x100), ped = Buf(0x100), weapons = Buf(0x1500);
   Buf pool = Buf(0x40), objects = Buf(0x400), ref = Buf(0x20), gunObject = Buf(0x100);
   std::vector<std::uint32_t> states = std::vector<std::uint32_t>(8);
   std::uintptr_t pedPtr = at(ped), poolPtr = at(pool), refPtr = 0, selected = 0;
@@ -29,6 +29,9 @@ struct Fake {
   std::map<std::uint64_t, Buf> lists;
   std::map<std::uint32_t, std::string> text;
   std::uint64_t nextId = 1;
+  std::map<std::uint64_t, std::uintptr_t> items;
+  std::vector<std::uintptr_t> gunList;
+  Buf places = Buf(0x100), place = Buf(0x40);
   std::vector<std::string> log;
 
   Fake() {
@@ -47,8 +50,10 @@ struct Fake {
     Buf& info = store.emplace_back(0x100);
     put(info, item_info::kName, name);
     put(info, item_info::kCategory, category);
-    Buf& it = store.emplace_back(0x48);
+    Buf& it = store.emplace_back(0x80);
     const std::uint64_t id = nextId++;
+    items[id] = at(it);
+    if (parent) put(it, item::kParent, items[parent]);
     put(it, item::kId, id);
     put(it, item::kId + 8, ~id);
     put(it, item::kInfo, at(info));
@@ -66,6 +71,24 @@ struct Fake {
     put(e, entry::kName, name);
     put(e, entry::kInfo, at(info));
     return at(e);
+  }
+  void mark(std::uint64_t id) { *reinterpret_cast<std::uint8_t*>(items[id] + item::kMarks) |= item::kFitted; }
+  void listGuns(const std::vector<std::uint64_t>& ids) {
+    gunList.clear();
+    for (std::uint64_t id : ids) gunList.push_back(items[id]);
+    put(inv, inventory::kOwner, std::uint32_t{7});
+    put(inv, inventory::kGuns, reinterpret_cast<std::uintptr_t>(gunList.data()));
+    put(inv, inventory::kGunCount, static_cast<std::uint32_t>(gunList.size()));
+  }
+  // The gun in the right hand, and one on the back.
+  void onBody(std::uint64_t hand, std::uint64_t back) {
+    put(weapons, held::kSelection + held::kSelectedId, std::array{hand, ~hand});
+    for (std::uint32_t i = 0; i < held::kPlaceCount; ++i)
+      put(weapons, held::kSelection + held::kPlaceIndex + i, std::uint8_t{0xFF});
+    put(weapons, held::kSelection + held::kPlaceIndex + 4, std::uint8_t{1});
+    put(weapons, held::kSelection + held::kPlaces, at(places));
+    put(places, 8, at(place));
+    put(place, held::kPlaceId, std::array{back, ~back});
   }
   // Puts a gun with these parts in the player's hand.
   void hold(std::uint32_t name, std::uint32_t label, std::vector<std::uintptr_t> parts) {
@@ -196,4 +219,39 @@ TEST(Guns, SurvivesNothingBeingThere) {
   r.tick();
   EXPECT_FALSE(f.logged("gun "));
   EXPECT_EQ(r.inHand(), 0u);
+}
+
+TEST(Guns, ReadsWhatIsMarkedAsFittedOnEachGun) {
+  Fake f;
+  const auto loadout = f.add(0, 1, 5);
+  const auto rifle = f.add(loadout, 0x100, category::kWeapon, inventory::kOwnedWeapons);
+  const auto scope = f.add(rifle, 0x201, kPart, 11), other = f.add(rifle, 0x202, kPart, 11);
+  const auto onScope = f.add(scope, 0x203, kPart, 12), onOther = f.add(other, 0x204, kPart, 12);
+  const auto ammo = f.add(rifle, 0x300, category::kAmmo, 13);
+  const auto second = f.add(loadout, 0x100, category::kWeapon, 99);
+  const auto pistol = f.add(loadout, 0x101, category::kWeapon, inventory::kOwnedWeapons);
+  for (auto id : {rifle, scope, onScope, onOther, ammo}) f.mark(id);
+  f.listGuns({rifle, second, pistol});
+  f.onBody(second, rifle);
+  const std::uint32_t want[]{0x100};
+  auto guns = f.reader().readGuns(want);
+  ASSERT_EQ(guns.size(), 2u);  // the pistol was not asked for
+  EXPECT_EQ(guns[0].parts, (std::vector<std::uint32_t>{0x201, 0x203}));  // nothing on a part that is off
+  EXPECT_TRUE(guns[0].marked && guns[0].atHand && guns[0].equipped);
+  EXPECT_TRUE(guns[1].parts.empty() && guns[1].atHand && !guns[1].marked && !guns[1].equipped);
+  EXPECT_EQ(f.reader().heldId(), guns[1].id);
+  *reinterpret_cast<std::uint32_t*>(f.items[second] + item::kWith) = 7;
+  EXPECT_TRUE(f.reader().readGuns(want)[1].equipped);
+}
+
+TEST(Guns, ReadsNoGunsFromABrokenInventory) {
+  Fake f;
+  const auto rifle = f.add(f.add(0, 1, 5), 0x100, category::kWeapon, inventory::kOwnedWeapons);
+  const std::uint32_t want[]{0x100};
+  EXPECT_TRUE(f.reader().readGuns(want).empty());
+  f.listGuns({rifle});
+  f.gunList[0] = 0x123456789000;
+  EXPECT_TRUE(f.reader().readGuns(want).empty());
+  put(f.inv, inventory::kGunCount, 0xFFFFFFFFu);
+  EXPECT_TRUE(f.reader().readGuns(want).empty());
 }

@@ -1,8 +1,9 @@
 #include "preview/paint.h"
 
 #include <array>
-#include <atomic>
 #include <cstring>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <utility>
 
@@ -18,9 +19,12 @@ PaintFns gFns{};
 // One entry of type information sits in front.
 using Table = std::array<std::uintptr_t, kSlots + 1>;
 Table gShapeTable{};
-std::mutex gDrawingMutex;
-Drawing gDrawing;
-std::atomic<std::uint32_t> gRepaints{0};
+struct Shape {
+  std::shared_ptr<const Drawing> drawing;
+  std::uint32_t repaints = 0;
+};
+std::mutex gShapesMutex;
+std::map<std::uintptr_t, Shape> gShapes;
 
 // The game's growable array.
 struct Vec {
@@ -69,16 +73,19 @@ void renderShape(void* widget, void* node) {
   std::uint32_t dirty = 0;
   std::memcpy(&dirty, w + widget::kDirty, sizeof dirty);
   if (w[widget::kShown] != 1 || !(dirty & widget::kDirtyShape) || !gFns.nodeValid(node)) return;
-  Drawing drawing;
+  std::shared_ptr<const Drawing> drawing;
   {
-    std::lock_guard lock(gDrawingMutex);
-    drawing = gDrawing;
+    std::lock_guard lock(gShapesMutex);
+    const auto s = gShapes.find(reinterpret_cast<std::uintptr_t>(widget));
+    if (s != gShapes.end()) drawing = s->second.drawing;
   }
-  void* path = makeGamePath(drawing);
+  void* path = drawing ? makeGamePath(*drawing) : nullptr;
   if (!path) return;
   gFns.setNodePath(node, nullptr);
   gFns.setNodePath(node, path);
-  gRepaints.fetch_add(1, std::memory_order_relaxed);
+  std::lock_guard lock(gShapesMutex);
+  const auto s = gShapes.find(reinterpret_cast<std::uintptr_t>(widget));
+  if (s != gShapes.end()) ++s->second.repaints;
 }
 
 bool copyTable(Table& to, std::uintptr_t from, std::uintptr_t expectedRender, void* render) {
@@ -97,15 +104,29 @@ bool paintInit(const PaintFns& fns, std::uintptr_t shapeVtable, std::uintptr_t s
 }
 
 bool paintAdoptShape(std::uintptr_t widget) {
+  {
+    std::lock_guard lock(gShapesMutex);
+    gShapes[widget] = {};  // also when an old one was at the same address
+  }
   return writeAt(widget, reinterpret_cast<std::uintptr_t>(gShapeTable.data() + 1));
 }
 
-void paintSet(Drawing drawing) {
-  std::lock_guard lock(gDrawingMutex);
-  gDrawing = std::move(drawing);
+void paintSet(std::uintptr_t widget, Drawing drawing) {
+  auto d = std::make_shared<const Drawing>(std::move(drawing));
+  std::lock_guard lock(gShapesMutex);
+  gShapes[widget].drawing = std::move(d);
 }
 
-std::uint32_t paintCount() { return gRepaints.load(std::memory_order_relaxed); }
+std::uint32_t paintCount(std::uintptr_t widget) {
+  std::lock_guard lock(gShapesMutex);
+  const auto s = gShapes.find(widget);
+  return s == gShapes.end() ? 0 : s->second.repaints;
+}
+
+void paintForget(std::uintptr_t widget) {
+  std::lock_guard lock(gShapesMutex);
+  gShapes.erase(widget);
+}
 
 void* makeGamePath(const Drawing& d) {
   std::uintptr_t allocator = 0, vtable = 0, alloc = 0;

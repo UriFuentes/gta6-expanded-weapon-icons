@@ -19,10 +19,12 @@ struct PaintFns {
 // Before the first widget is adopted. False if the class table is not the expected one.
 bool paintInit(const PaintFns& fns, std::uintptr_t shapeVtable, std::uintptr_t shapeRender);
 bool paintAdoptShape(std::uintptr_t widget);
-// What the shape shows from its next repaint on. Any thread.
-void paintSet(Drawing drawing);
-// Times the shape was repainted. Any thread.
-std::uint32_t paintCount();
+// What an adopted shape shows from its next repaint on. Any thread.
+void paintSet(std::uintptr_t widget, Drawing drawing);
+// Times this shape was repainted with a drawing. Any thread.
+std::uint32_t paintCount(std::uintptr_t widget);
+// The shape is gone.
+void paintForget(std::uintptr_t widget);
 // A path object holding the drawing, made from the game's own allocations; null if that
 // failed. The node takes ownership.
 void* makeGamePath(const Drawing& drawing);

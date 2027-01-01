@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,18 @@ struct HeldGun {
   bool operator==(const HeldGun&) const = default;
 };
 
+// A gun in the player's inventory with the parts that are marked as fitted to it.
+struct CarriedGun {
+  std::array<std::uint64_t, 2> id{};
+  std::uint32_t name = 0, slot = 0;
+  bool atHand = false;    // on the player's body: in hand, on the back, in a holster
+  bool equipped = false;  // the game's own rule for a gun that is with the player
+  bool marked = false;    // the same mark its fitted parts have
+  std::vector<std::uint32_t> parts;
+  bool operator==(const CarriedGun&) const = default;
+  int rank() const { return atHand * 4 + equipped * 2 + marked; }
+};
+
 // Game thread only.
 class GunReader {
  public:
@@ -61,6 +74,10 @@ class GunReader {
 
   std::vector<Gun> readInventory(int& items) const;
   std::optional<HeldGun> readHeld() const;
+  // All guns of these names the player's inventory lists.
+  std::vector<CarriedGun> readGuns(std::span<const std::uint32_t> names) const;
+  // The inventory's id of the gun in hand; zeros if there is none.
+  std::array<std::uint64_t, 2> heldId() const;
 
  private:
   std::string wordsOf(std::uint32_t label) const;

@@ -11,7 +11,7 @@ namespace {
 
 DWORD WINAPI worker(LPVOID) {
   using namespace std::chrono_literals;
-  logLine("ExpandedWeaponIcons 0.4.0 loaded");
+  logLine("ExpandedWeaponIcons 0.5.0 loaded");
   const auto img = findTitleImage(120s);
   if (!img) {
     logLine("GTA VI 1.0.2.1 not found: mod idle");

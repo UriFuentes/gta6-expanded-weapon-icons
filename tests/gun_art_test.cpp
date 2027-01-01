@@ -206,6 +206,25 @@ TEST(GunArt, KnowsEveryUniqueGunByTheParts) {
   EXPECT_EQ(names.size(), 118u);
 }
 
+TEST(GunArt, KnowsThePartsOfEverySet) {
+  art();
+  ASSERT_EQ(allKits().size(), 127u);
+  const std::vector<std::uint32_t> gorse{0xF379B22A, 0x2E8203DF, 0x07CA98B8, 0x5CB1DA92, 0xF91500EB, 0xDC6F5E9A,
+                                         0xD3A5B7C4, 0x56A8BBCB, 0x8AA88651, 0xFC8E4DAF, 0x7E6C9BA8};  // from a log
+  const std::uint32_t set[]{0x1EAC0CE3}, mixed[]{0x12345678, 0x1EAC0CE3, 0x07CA98B8};
+  EXPECT_TRUE(std::ranges::is_permutation(withoutKits(set), gorse));
+  EXPECT_EQ(withoutKits(mixed).size(), gorse.size() + 1);  // nothing twice, and other parts stay
+  EXPECT_EQ(withoutKits(gorse), gorse);
+  // Every unique gun is found from the number of a set.
+  std::set<const PaintedGun*> found;
+  for (const Kit& k : allKits()) {
+    const std::uint32_t one[]{k.number};
+    for (const GunArt& g : art())
+      if (const auto a = fittedArt(g, withoutKits(one)); a.painted) found.insert(a.unique);
+  }
+  EXPECT_EQ(found.size(), allPaintedGuns().size());
+}
+
 TEST(GunArt, NormalGunsAreNotTakenForUniqueOnes) {
   for (const GunArt& g : art()) {
     EXPECT_EQ(fittedArt(g, {}).unique, nullptr);
@@ -298,6 +317,7 @@ TEST_F(GunArtFile, TheOtherVersionDiffersOnlyInTheUniqueGuns) {
   const std::vector<char> raw{std::istreambuf_iterator<char>(in), {}};
   ASSERT_TRUE(loadGunArt(std::as_bytes(std::span(raw))));
   EXPECT_TRUE(allPaintedGuns().empty());
+  EXPECT_EQ(allKits().size(), 127u);  // their parts show in this one too
   EXPECT_TRUE(mine == all());
   const GunArt& g = es9();
   const FittedArt a = fittedArt(g, kQuarterMile);
@@ -313,8 +333,58 @@ TEST_F(GunArtFile, RefusesDamagedFiles) {
   EXPECT_FALSE(loadGunArt(f));
   EXPECT_TRUE(allGunArt().empty());
   f = copyOfFile();
-  f[56 + 16] = std::byte{0xFF}, f[56 + 18] = std::byte{0xFF};  // the first gun's first part
+  f[56 + 28] = std::byte{0xFF}, f[56 + 30] = std::byte{0xFF};  // the first gun's first part
   EXPECT_FALSE(loadGunArt(f));
+}
+
+TEST(GunArt, KnowsThePictureOnTheWheel) {
+  std::set<std::uint64_t> pictures;
+  std::set<std::uint32_t> items;
+  for (const GunArt& g : art()) {
+    pictures.insert(g.wheel.picture);
+    items.insert(g.item);
+    EXPECT_EQ(gunWithWheelPicture(g.wheel.picture), &g) << g.name;
+    EXPECT_TRUE(g.wheel.width == 256 || g.wheel.width == 512) << g.name;
+    EXPECT_NEAR(g.wheel.scale, 1.05f, 0.06f) << g.name;
+  }
+  EXPECT_EQ(pictures.size(), 52u);
+  EXPECT_EQ(items.size(), 52u);
+  EXPECT_EQ(gunWithWheelPicture(kDuke), nullptr);
+}
+
+TEST(GunArt, IsTheOtherWayRoundOnTheWheel) {
+  art();
+  const GunArt& g = *gunWithPicture(kDuke);
+  FittedArt a;
+  a.parts = {&partOf(kDuke, 0x68553697)};
+  const auto hud = readDrawing(drawFitted(a, 1)), on = readDrawing(drawOnWheel(g, a, 0.64f));
+  ASSERT_EQ(hud.size(), on.size());
+  for (std::size_t i = 0; i < hud.size(); ++i) {
+    ASSERT_EQ(hud[i].commands.size(), on[i].commands.size());
+    // Backwards; the last command only closes the outline.
+    for (std::size_t k = 0; k + 1 < hud[i].commands.size(); ++k) {
+      const auto &h = hud[i].commands[k].v, &w = on[i].commands[on[i].commands.size() - 2 - k].v;
+      ASSERT_NEAR(w[0], 0.64f * (g.wheel.scale * (512 - h[0]) + g.wheel.x0), 0.1f);
+      ASSERT_NEAR(w[1], 0.64f * (g.wheel.scale * h[1] + g.wheel.y0), 0.1f);
+    }
+  }
+}
+
+TEST(GunArt, LetteringOfUniqueGunsIsTheirOwnOnTheWheel) {
+  art();
+  int other = 0;
+  for (const PaintedGun& u : allPaintedGuns()) {
+    EXPECT_FALSE(u.wheelArt.layers.empty()) << u.art.name;
+    other += u.wheelArt.points.data() != u.art.points.data();
+    std::vector<std::uint32_t> fitted(u.key.begin(), u.key.end());
+    fitted.insert(fitted.end(), u.kit.begin(), u.kit.end());
+    const FittedArt a = fittedArt(*u.gun, fitted);
+    if (!a.painted || a.parts.size() != 1) continue;
+    FittedArt flat;
+    flat.parts = {&u.wheelArt};
+    EXPECT_EQ(drawOnWheel(*u.gun, a, 1), drawOnWheel(*u.gun, flat, 1)) << u.art.name;
+  }
+  EXPECT_EQ(other, 16);
 }
 
 // Not a check: writes the drawings of the part lists in WP_DUMP_IN (a line: picture part part ..., hex)
@@ -330,8 +400,9 @@ TEST(GunArt, DISABLED_Dump) {
     s >> std::hex >> picture;
     std::vector<std::uint32_t> numbers;
     for (std::uint32_t n; s >> n;) numbers.push_back(n);
-    const FittedArt a = fittedArt(*gunWithPicture(picture), numbers);
-    const Drawing d = drawFitted(a, 1);
+    const GunArt& gun = *gunWithPicture(picture);
+    const FittedArt a = fittedArt(gun, numbers);
+    const Drawing d = std::getenv("WP_DUMP_WHEEL") ? drawOnWheel(gun, a, 1) : drawFitted(a, 1);
     out << "G " << std::hex << picture << std::dec << " " << a.whole << "\n";
     for (const ReadPath& p : readDrawing(d)) {
       out << (p.newLayer ? "L " : "R ") << d.fills.at(p.fill - 1);
