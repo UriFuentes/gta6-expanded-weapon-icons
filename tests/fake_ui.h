@@ -10,6 +10,7 @@
 
 #include "game/addresses.h"
 #include "preview/picture_cover.h"
+#include "preview/panel_edits.h"
 
 // Stand-ins for the game's widgets and for the functions that change them.
 inline constexpr std::uintptr_t kBase = 0x7000000000;
@@ -25,6 +26,8 @@ struct FakeUi {
   std::deque<std::vector<std::uintptr_t>> lists;
   int heap = 0, made = 0, drawings = 0, repaints = 0, colours = 0, touches = 0;
   bool canInsert = true, paints = true;
+  bool deferShapes = false;
+  PanelEdits edits;
   Drawing drawing;  // the last one set
   std::map<std::uintptr_t, Drawing> drawingOf;
   std::map<std::uintptr_t, std::uint32_t> paintsOf;
@@ -81,7 +84,10 @@ inline HudFns fakeFns() {
           [](std::uintptr_t w, Drawing d) { ui->drawingOf[w] = d; ui->drawing = std::move(d); ++ui->drawings; },
           [](std::uintptr_t w) { return ui->paintsOf[w]; },
           [](std::uintptr_t w) { ui->drawingOf.erase(w); },
-          [](std::uintptr_t w, bool h) { h ? (void)ui->hidden.insert(w) : (void)ui->hidden.erase(w); }};
+          [](std::uintptr_t w, bool h) { h ? (void)ui->hidden.insert(w) : (void)ui->hidden.erase(w); },
+          [](std::uintptr_t panel, std::uintptr_t picture, PanelEdits::Edit edit) {
+            return ui->deferShapes ? ui->edits.request(panel, picture, std::move(edit)) : edit();
+          }};
 }
 // What the player sees of a picture.
 inline int seenOpacity(std::uintptr_t w) {

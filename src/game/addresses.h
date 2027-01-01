@@ -89,6 +89,7 @@ inline constexpr std::uint32_t kRenderSlot = 0xF8;            // a widget is abo
 inline constexpr Entry kPanelRender{0x06310470 + kRenderSlot, 0x00591980};
 inline constexpr Entry kControlRender{0x063100A0 + kRenderSlot, 0x00591980};
 inline constexpr Entry kImageRender{0x0619DBA0 + kRenderSlot, 0x022CAA20};
+inline constexpr Entry kPanelLayout{0x06310470 + 0x138, 0x00B456A0};
 // The wheel has a per-frame function of its own, but the game only calls it while a short timer runs.
 inline constexpr Entry kWheelTick{0x063108E8, 0x058C2540};
 inline constexpr std::uint32_t kWheelVtable = 0x06310820;
