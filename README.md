@@ -1,4 +1,4 @@
-# GTA 6 Weapon Preview
+# GTA 6 Expanded Weapon Icons
 
 The gun icon at the top right of the HUD shows the attachments you actually fitted: scopes,
 suppressors, grips, stocks, barrels, magazines. Unique guns show their own paint. Everything is drawn
@@ -19,8 +19,8 @@ On anything else the mod turns itself off and changes nothing.
 
 | File | Unique guns |
 | --- | --- |
-| `WeaponPreview.zip` | Shown in their own paint or wrap |
-| `WeaponPreview-normal-icons.zip` | Keep the normal gun icon |
+| `ExpandedWeaponIcons.zip` | Shown in their own paint or wrap |
+| `ExpandedWeaponIcons-normal-icons.zip` | Keep the normal gun icon |
 
 Everything else is the same. Use one of them, not both.
 
@@ -29,19 +29,19 @@ Everything else is the same. Use one of them, not both.
 1. **Close the game.**
 2. Press **Windows + R**, paste `%LOCALAPPDATA%\darner\mods` and press Enter. If there is no `mods`
    folder yet, make one in `%LOCALAPPDATA%\darner`.
-3. Drag `WeaponPreview.asi` into that folder. Do not put it in a subfolder.
+3. Drag `ExpandedWeaponIcons.asi` into that folder. Do not put it in a subfolder.
 4. Start the game and take out a gun with an attachment on it.
 
-**To update,** close the game and replace the old `WeaponPreview.asi` with the new one.
+**To update,** close the game and replace the old `ExpandedWeaponIcons.asi` with the new one.
 
-**To remove it,** close the game and delete `WeaponPreview.asi`. You can also delete the
-`WeaponPreview` folder next to it, which holds the log. Your saves are never touched.
+**To remove it,** close the game and delete `ExpandedWeaponIcons.asi`. You can also delete the
+`ExpandedWeaponIcons` folder next to it, which holds the log. Your saves are never touched.
 
 ## It doesn't show up
 
 - A gun with only its standard parts keeps the game's own icon.
-- Check that `WeaponPreview.asi` is directly in the `mods` folder and that you restarted the game.
-- Open `WeaponPreview\WeaponPreview.log` in the `mods` folder. It says how far the mod got and why it
+- Check that `ExpandedWeaponIcons.asi` is directly in the `mods` folder and that you restarted the game.
+- Open `ExpandedWeaponIcons\ExpandedWeaponIcons.log` in the `mods` folder. It says how far the mod got and why it
   stopped. If there is no log, the game did not load the mod.
 
 ## What it draws
@@ -101,7 +101,7 @@ because they are made from the game's models and icons. The build needs both fil
 | `pack.py` | Writes `gun_art.bin`, and `gun_art_plain.bin` without the unique guns |
 | `check.py`, `whole.py`, `truth.py` | Compare the result with the approved art and with real loadouts in 3D |
 
-The mod ends up in `build\Release\WeaponPreview.asi`, and the one with normal icons in
+The mod ends up in `build\Release\ExpandedWeaponIcons.asi`, and the one with normal icons in
 `build\Release\normal-icons`. `tools\package.ps1` packs both into zips in `dist`,
 and `tools\install-mod.ps1` copies it into Darner's `mods` folder (`-Probe` for the probe).
 

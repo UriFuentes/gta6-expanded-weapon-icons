@@ -1,12 +1,12 @@
 <#
  install-mod.ps1 - copy the mod into the Darner and/or VODKA mods folder.
  Usage:  powershell -File tools\install-mod.ps1 [-Runner Darner|Vodka|Both] [-Build] [-Probe]
- Installs WeaponPreview and takes the probe out, or the other way round with -Probe.
+ Installs ExpandedWeaponIcons and takes the probe out, or the other way round with -Probe.
  Close the game first. Saves and other mods are not touched.
 #>
 param([ValidateSet('Darner', 'Vodka', 'Both')][string]$Runner = 'Darner', [switch]$Build, [switch]$Probe)
-$name = if ($Probe) { 'WeaponProbe' } else { 'WeaponPreview' }
-$other = if ($Probe) { 'WeaponPreview' } else { 'WeaponProbe' }
+$name = if ($Probe) { 'WeaponProbe' } else { 'ExpandedWeaponIcons' }
+$other = if ($Probe) { 'ExpandedWeaponIcons' } else { 'WeaponProbe' }
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if ($Build) {

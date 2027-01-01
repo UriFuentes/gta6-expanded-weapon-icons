@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(WeaponPreview LANGUAGES C CXX RC)
+project(ExpandedWeaponIcons LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,15 +38,15 @@ set_source_files_properties(src/preview/art.rc PROPERTIES
   OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art.bin)
 set_source_files_properties(src/preview/art_plain.rc PROPERTIES
   OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art_plain.bin)
-add_library(WeaponPreview SHARED src/preview/dllmain.cpp src/preview/art.rc)
-target_link_libraries(WeaponPreview PRIVATE wp_mod)
-set_target_properties(WeaponPreview PROPERTIES SUFFIX ".asi" PREFIX "")
+add_library(ExpandedWeaponIcons SHARED src/preview/dllmain.cpp src/preview/art.rc)
+target_link_libraries(ExpandedWeaponIcons PRIVATE wp_mod)
+set_target_properties(ExpandedWeaponIcons PROPERTIES SUFFIX ".asi" PREFIX "")
 
 # The same mod without the paint of the unique guns. The same file name, so that only one of the
 # two can be installed.
-add_library(WeaponPreviewPlain SHARED src/preview/dllmain.cpp src/preview/art_plain.rc)
-target_link_libraries(WeaponPreviewPlain PRIVATE wp_mod)
-set_target_properties(WeaponPreviewPlain PROPERTIES SUFFIX ".asi" PREFIX "" OUTPUT_NAME WeaponPreview
+add_library(ExpandedWeaponIconsPlain SHARED src/preview/dllmain.cpp src/preview/art_plain.rc)
+target_link_libraries(ExpandedWeaponIconsPlain PRIVATE wp_mod)
+set_target_properties(ExpandedWeaponIconsPlain PROPERTIES SUFFIX ".asi" PREFIX "" OUTPUT_NAME ExpandedWeaponIcons
   RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/normal-icons
   ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/normal-icons)
 

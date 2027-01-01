@@ -7,8 +7,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $repo 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 $made = [ordered]@{
-  'WeaponPreview.zip'              = 'build\Release\WeaponPreview.asi'
-  'WeaponPreview-normal-icons.zip' = 'build\Release\normal-icons\WeaponPreview.asi'
+  'ExpandedWeaponIcons.zip'              = 'build\Release\ExpandedWeaponIcons.asi'
+  'ExpandedWeaponIcons-normal-icons.zip' = 'build\Release\normal-icons\ExpandedWeaponIcons.asi'
 }
 foreach ($name in $made.Keys) {
   $files = $made[$name], 'INSTALL.txt', 'LICENSE' | ForEach-Object { Join-Path $repo $_ }

@@ -36,7 +36,7 @@ inline constexpr Fn kWords{0x0375D280, {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x40
 inline constexpr std::array kAll{kPlayerInventory, kChildrenOf,     kPedWeapons, kSelected,
                                  kHeldObject,      kWeaponOfObject, kWords};
 
-// For WeaponPreview, which adds a shape of its own beside the game's picture of the gun. The same
+// For ExpandedWeaponIcons, which adds a shape of its own beside the game's picture of the gun. The same
 // functions as in Stash Breakdown.
 inline constexpr Fn kSetVisible{0x00B844A0, {0x56, 0x48, 0x83, 0xEC, 0x20, 0x38, 0x91, 0x54,
                                              0x01, 0x00, 0x00, 0x75, 0x06, 0x48, 0x83, 0xC4}};

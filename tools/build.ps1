@@ -1,9 +1,9 @@
 <#
- build.ps1 - one-command configure + build + test for WeaponPreview.
+ build.ps1 - one-command configure + build + test for ExpandedWeaponIcons.
  Usage (from anywhere):  powershell -File tools\build.ps1 [-Config Debug|Release] [-NoTest]
  Runs vcvars64 (VS 2022 Build Tools), configures "Ninja Multi-Config" into
  <repo>\build, builds the chosen config, then runs ctest unless -NoTest.
- Output: build\<Config>\WeaponPreview.asi (and WeaponProbe.asi, the log-only probe)
+ Output: build\<Config>\ExpandedWeaponIcons.asi (and WeaponProbe.asi, the log-only probe)
 #>
 param([string]$Config = 'Debug', [switch]$NoTest)
 $ErrorActionPreference = 'Stop'
