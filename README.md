@@ -10,7 +10,7 @@ in the style of the game's own icons.
 
 ## Before you start
 
-- You need a runner that loads `.asi` mods. So far that is Darner. See [Does it work with my runner?](#does-it-work-with-my-runner)
+- You need a runner that loads `.asi` mods: Darner or Tequila. See [Does it work with my runner?](#does-it-work-with-my-runner)
 - You need the Xbox Series X version of the game, build **1.0.2.1**.
 
 On anything else the mod turns itself off and changes nothing.
@@ -22,15 +22,23 @@ On anything else the mod turns itself off and changes nothing.
 | `ExpandedWeaponIcons.zip` | Shown in their own paint or wrap |
 | `ExpandedWeaponIcons-normal-icons.zip` | Keep the normal gun icon |
 
-Everything else is the same. Use one of them, not both.
+Everything else is the same. Use one of them, not both. Get them from the [latest release](../../releases/latest).
 
 ## Install
 
 1. **Close the game.**
-2. Press **Windows + R**, paste `%LOCALAPPDATA%\darner\mods` and press Enter. If there is no `mods`
-   folder yet, make one in `%LOCALAPPDATA%\darner`.
-3. Drag `ExpandedWeaponIcons.asi` into that folder. Do not put it in a subfolder.
-4. Start the game and take out a gun with an attachment on it.
+2. Download one of the two zips from the [latest release](../../releases/latest) and open it. You need
+   the file **`ExpandedWeaponIcons.asi`**.
+3. Open your runner's `mods` folder:
+
+   | Runner | How to open it |
+   | --- | --- |
+   | Darner | Press **Windows + R**, paste `%LOCALAPPDATA%\darner\mods` and press Enter |
+   | Tequila | Open the `mods` folder next to `tequila-launcher.exe` |
+
+   If there is no `mods` folder yet, make one in that place.
+4. Drag `ExpandedWeaponIcons.asi` into that folder. Do not put it in a subfolder.
+5. Start the game and take out a gun with an attachment on it.
 
 **To update,** close the game and replace the old `ExpandedWeaponIcons.asi` with the new one.
 
@@ -43,6 +51,8 @@ Everything else is the same. Use one of them, not both.
 - Check that `ExpandedWeaponIcons.asi` is directly in the `mods` folder and that you restarted the game.
 - Open `ExpandedWeaponIcons\ExpandedWeaponIcons.log` in the `mods` folder. It says how far the mod got and why it
   stopped. If there is no log, the game did not load the mod.
+
+Still stuck? [Open an issue](../../issues) and attach the log.
 
 ## What it draws
 
@@ -60,10 +70,13 @@ There are no settings.
 
 | Runner | Status |
 | --- | --- |
-| Darner | Parts on top of the icon are tested in the game (0.2.0). Swapped parts (0.3.0) and unique guns (0.4.0) are not tested in the game yet. |
-| Tequila | The same file loads and draws parts on top of the icon. The rest is not tested yet. |
+| Tequila 1.1.0 | Works. 0.4.0 is tested in the game in Native mode: parts on top of the icon, swapped parts and unique guns. |
+| Darner | Works. Parts on top of the icon are tested in the game with 0.2.0. Swapped parts and unique guns use the same file as on Tequila, but have not been seen in the game on Darner yet. |
 | VODKA, Vodka Continued, Larp More Better | Not made for them yet. |
 | PengVIn | No. It runs on Linux and this is a Windows mod. |
+
+Only some of the 52 guns and 118 unique guns have been seen in the game. The file with normal icons is
+built from the same code but has not been run in the game itself.
 
 ## How it works
 

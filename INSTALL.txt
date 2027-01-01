@@ -1,9 +1,10 @@
-EXPANDED WEAPON ICONS for GTA 6 (game build 1.0.2.1, Darner)
+EXPANDED WEAPON ICONS for GTA 6 (game build 1.0.2.1, Darner or Tequila)
 
 INSTALL
 1. Close the game.
-2. Press Windows + R, paste %LOCALAPPDATA%\darner\mods and press Enter.
-   If there is no mods folder yet, make one in %LOCALAPPDATA%\darner.
+2. Open the mods folder of your runner. If there is none yet, make one.
+   Darner:  press Windows + R, paste %LOCALAPPDATA%\darner\mods and press Enter.
+   Tequila: it is next to tequila-launcher.exe.
 3. Drag ExpandedWeaponIcons.asi into that folder (not into a subfolder).
 4. Start the game and take out a gun with an attachment on it.
 
