@@ -145,6 +145,4 @@ Its [downloads](https://leonidapedia.wiki/downloads/) have the weapon and attach
 icons, and the lists of which parts fit which gun, and its weapon pictures show the paint of every unique
 gun. Thank you!
 
-LeonidaPedia has nothing to do with making this mod, so please report problems with the mod here.
-
 This is an unofficial fan project, not affiliated with Rockstar Games or Take-Two Interactive.
