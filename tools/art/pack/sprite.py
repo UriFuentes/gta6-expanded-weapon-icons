@@ -16,7 +16,8 @@ def iso(A,g,names,mod,old,sh=(0,0),vis=None):
     par=g.placed[names[0]]['parent']; base=STYLE[K]
     if K=='mag' or own: base=A.tone(old or [par],base)
     if names==old: base=A.tone(names,base)   # a piece of the icon: its own tone there
-    paint=A.mat(mod); icm=[A.mat(m) for m in A.r['mods'] if mod in A.mm and A.mm[m]['slot']==A.mm[mod]['slot']]
+    paint=A.mat(mod); icm=A.icm(mod)
+    if own and mod not in A.r['mods'] and all('cheekriser' in n for n in own) and paint: paint=None; base=(64,63,71)   # a pad or riser is dark on wood too
     if paint and own:
         same=set(own0)==set(old) and mod not in A.r['mods']
         if paint=='polymer' and mod not in A.r['mods']: base=(64,63,71) if same or not icm or icm[0]!='polymer' else base
@@ -60,9 +61,18 @@ def label(A,vis,near=2*SS):
             if near<=k<30*SS: R_=np.where(small[R_],-1,R_)
             L=np.where(L<0,R_,L)
     return L
+SAT=.12
+def wooden(A,L,ic,vis):
+    """wood-coloured pixels at the rim of a wooden model are part of it, not of the metal beside it"""
+    w=vis&(ic[...,0]-ic[...,2]>SAT); N=len(A.g0.order); al=np.bincount(L[vis&(L>=0)],minlength=N); wd=np.bincount(L[w&(L>=0)],minlength=N); W=np.append((wd>.5*np.maximum(al,1))&(wd>.03*max(wd.max(),1)),False)   # a metal model with only a sliver of the wood is not wooden
+    if not W.any(): return L
+    take=w&(L>=0)&~W[L]; N_=np.where(W[L]&(L>=0),L,-1)   # the nearest wooden model, also across a dark line
+    for _ in range(14*SS):
+        for ax,dd in((0,1),(0,-1),(1,1),(1,-1)): R_=np.roll(N_,dd,ax); N_=np.where(N_<0,R_,N_)
+    return np.where(take&(N_>=0),N_,L)
 def gun(spec):
     t0=time.time(); A=Art(spec); cat=json.load(open(ART+'catalog.json'))['guns']; G=[g for g in (cat if isinstance(cat,list) else cat.values()) if g['spec']==spec][0]; d=ART+'guns/'+G['folder']+'/'; E={e['mod']:e for e in json.load(open(d+'gun.json'))['mods']}
-    ic=upc(A.im); vis=(ic[...,3]>.6)&((ic[...,:3].max(2)>.16)|((A.id0>=0)&ero(ic[...,3]>.5,3.3*SS))); L=label(A,vis)   # which model each icon pixel belongs to
+    ic=upc(A.im); vis=(ic[...,3]>.6)&((ic[...,:3].max(2)>.16)|((A.id0>=0)&ero(ic[...,3]>.5,3.3*SS))); L=wooden(A,label(A,vis),ic,vis)   # which model each icon pixel belongs to
     base=[]
     for n in A.g0.order[1:]:
         if not len(mdl(n)['parts']): continue
@@ -91,8 +101,11 @@ def gun(spec):
                 q=put(P,B['fill'],B['box']); hid|=q; dark|=put(P,B['dark'],B['box']); mod_|=put(P,B['M'],B['box']); zb=np.where(put(P,B['M'],B['box']),put(P,B['z'],B['box']),-1e9); c_=np.where(q[...,None],put(P,B['col'],B['box']),c_); z_=np.maximum(z_,zb)
             P.update(M=mod_,z=z_,col=c_,dark=dark&~hid); f=put(P,z['fill'].astype(np.float32)/255,bx); a=f[...,3]>.5; own=a&hid; more=np.zeros_like(a)
         else: own=a&P['M']&(P['z']>zc-1.)
-        P['col']=np.where(own[...,None],f[...,:3],P['col']); P['col']=np.where(more[...,None],f[...,:3],P['col']); P['fill']=P['sil']=(hid if recol else P['M']|more); P['name']=e['file']; P['mod']=m; P['slot']=e['slot']; P['approved']=own
-        gone=[n for n in A.g0.order[1:] if n in old or (n not in g.placed and not need) ]; P['gone']=[n for n in gone if n not in names or n in old]
+        P['col']=np.where(own[...,None],f[...,:3],P['col']); P['col']=np.where(more[...,None],f[...,:3],P['col'])
+        if recol and A.mat(m)=='polymer' and (own).any():   # what the drawing left of the wood
+            r=hid&~own&(P['col'][...,0]-P['col'][...,2]>SAT); t=np.median(P['col'][own],0); g_=P['col'].mean(2,keepdims=True); P['col']=np.where(r[...,None],np.clip(t*(.55+.9*g_/max(float(np.median(g_[r])) if r.any() else 1,.05)*.5),0,1),P['col']).astype(np.float32)
+        P["fill"]=P["sil"]=(hid if recol else P['M']|more); P['name']=e['file']; P['mod']=m; P['slot']=e['slot']; P['approved']=own
+        gone=[n for n in A.g0.order[1:] if n in old or (n not in g.placed and not need) ]; P['gone']=[] if e.get('only_with_that') else [n for n in gone if n not in names or n in old]
         if e.get('full_hud_base'):   # what the approved picture takes away with it
             c=np.array(Image.open(d+e['full_hud_base']).convert('RGBA')).astype(np.float32)[:,::-1]/255; l=np.zeros((CH,CW),bool); l[PAD[1]:PAD[1]+128,PAD[0]:PAD[0]+512]=(c[...,3]>.6)&(c[...,:3].max(2)>.16)
             for n,o in own1.items():
@@ -104,17 +117,25 @@ def gun(spec):
     pos=lambda g,n: g.placed[n]['M'][:2,3] if n in g.placed else None
     mv={}; allp=[(('b',P['name']),P['name'],None) for P in base]+[(('p',P['mod']),n,P) for P in parts for n in P['names']]; slot=lambda m:A.mm[m]['slot']; B0={}
     for k,n,P in allp: B0[k,n]=pos(A.g0,n) if P is None else pos(A.config(P['mod'])[0],n)
-    for x in [P for P in parts if re.search('(?i)barrel|frame|receiver|slide|hguard|handguard|dustcover|stock|scopemount|riser|magwell|pump|sight_rear|carry|front_rail|rail|under',P['slot'] or '')]:
+    for x in [P for P in parts if re.search('(?i)barrel|frame|receiver|slide|hguard|handguard|dustcover|stock|scopemount|riser|magwell|pump|sight_rear|carry|front_rail|rail|under|pgrip',P['slot'] or '')]:
         cx=A.config(x['mod'])
         for k,n,P in allp:
             if P is None: p=pos(cx[0],n)
             else:
                 if P['mod']==x['mod'] or slot(P['mod'])==slot(x['mod']): continue
                 ms=[q for q in A.r['mods'] if slot(q) not in(slot(x['mod']),slot(P['mod']))]+[q for q in (cx[3][:1]+([] if x['mod'] in P['need'] else P['need'][:1])) if slot(q) not in(slot(x['mod']),slot(P['mod']))]+[x['mod'],P['mod']]
-                p=pos(A.mk(ms,[y for y in A.r['extra'] if y in cx[0].placed and y not in P['gone']]),n)
-            if p is None: continue
+                gm=A.mk(ms,[y for y in A.r['extra'] if y in cx[0].placed and y not in P['gone']])
+                if any(y not in gm.placed for q in ms for y in FORM.get((spec,A.mm[q]['parts'][-1]),([],))[0] if 'receiver' in y): continue   # the stock stands on a receiver of its own, which is not in this assembly
+                p=pos(gm,n)
+            if p is None:
+                if P is not None and 'railplate' in n and pos(gm,P['names'][-1]) is not None: mv.setdefault((k,n),{})[x['mod']]=(4096.,0.)   # the sight stands on the gun's own rail, without its plate
+                continue
             dv=(p-B0[k,n])*A.s
             if np.abs(dv).max()>.4: mv.setdefault((k,n),{})[x['mod']]=(round(float(dv[0]),2),round(float(-dv[1]),2))
+    for x in parts:   # a grip that came with a stock makes way for another grip
+        if x['slot']=='pgrip':
+            for P in parts:
+                if 'tock' in P['slot'] and 'w_ar_duke_01_pgrip_01' in P['names']: mv.setdefault((('p',P['mod']),'w_ar_duke_01_pgrip_01'),{})[x['mod']]=(4096.,0.)
     moves={}; one=lambda a,b:set(a)==set(b) and all(max(abs(a[m][0]-b[m][0]),abs(a[m][1]-b[m][1]))<.7 for m in a)
     for P in base:
         if (('b',P['name']),P['name']) in mv: moves['b',P['name']]=mv[('b',P['name']),P['name']]

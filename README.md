@@ -4,9 +4,13 @@ The gun icon at the top right of the HUD and the guns on the weapon wheel show t
 actually fitted: scopes, suppressors, grips, stocks, barrels, magazines. Unique guns show their own
 paint. Everything is drawn in the style of the game's own icons.
 
-![Guns with their fitted parts](docs/preview.png)
+![Expanded Weapon Icons: ten guns with their fitted parts and two unique guns in their own paint](docs/preview.png)
 
 *Drawn by the mod's own code, outside the game.*
+
+> **This mod is vibecoded.** The code and the drawings were made with AI (Claude). I test it in my own
+> game, but not every gun, part and runner, so expect a bug here and there. Use it at your own risk, and
+> please [open an issue](../../issues) if something looks wrong.
 
 ## Before you start
 
@@ -58,12 +62,12 @@ Still stuck? [Open an issue](../../issues) and attach the log.
 
 ## What it draws
 
-- All 52 guns and 1,052 parts: 713 that go on top of the icon and 339 that take the place of
+- All 52 guns and 1,224 parts: 826 that go on top of the icon and 398 that take the place of
   something in it, such as another stock, handguard or barrel. Any mix of them works.
 - All 118 unique guns in their own paint, with the parts they come with (main file only). Unique knives
   and bats are not drawn.
-- About 90 parts are not drawn, because you would hardly see them: triggers, inner parts, and parts
-  that look the same from the side.
+- About 60 parts are not drawn, nearly all because you would not see them: triggers, inner parts, and
+  parts that look the same from the side.
 - The icon at the top right, and from 0.5.0 the guns on the weapon wheel. Shops and menus still show the
   game's own icons.
 
@@ -73,7 +77,7 @@ There are no settings.
 
 | Runner | Status |
 | --- | --- |
-| Tequila 1.1.0 | Works. 0.5.0 is tested in the game in Native mode: parts on top of the icon, swapped parts and unique guns, on the HUD and on the weapon wheel. |
+| Tequila 1.1.0 | Works. Tested in the game in Native mode: parts on top of the icon, swapped parts and unique guns, on the HUD and on the weapon wheel. |
 | Darner | Works. Parts on top of the icon are tested in the game with 0.2.0. Swapped parts and unique guns use the same file as on Tequila, but have not been seen in the game on Darner yet. |
 | Vodka Continued 1.1.5 | Made to work from 0.5.0, both Native and Legacy. Checked against its source code, not tested in the game yet. |
 | Larp More Better 0.9.1 | Made to work from 0.5.0. Checked against its source code, not tested in the game yet. The mod may turn itself off if you switch on `LARP_RECOMP`, which is off normally. |
@@ -129,6 +133,7 @@ because they are made from the game's models and icons. The build needs both fil
 | --- | --- |
 | `sprite.py` | Cuts every gun into whole pieces, from the models and the game's icon |
 | `pieces.py` | Turns the pieces into flat shapes |
+| `missing_parts.py`, `merge_missing.py` | Find the model of each part the lists leave out, and add the new drawings to the rest |
 | `skin.py`, `small.py`, `flat.py` | Cut the unique guns out of pictures of them and turn them into flat shapes |
 | `pack.py` | Writes `gun_art.bin`, and `gun_art_plain.bin` without the unique guns |
 | `check.py`, `whole.py`, `truth.py` | Compare the result with the approved art and with real loadouts in 3D |

@@ -58,11 +58,11 @@ extern "C" [[gnu::visibility("default")]] vise_status_t vise_plugin_init(const v
   info->abi_major = VISE_ABI_MAJOR;
   info->abi_minor = kMinor;
   info->name = view("Expanded Weapon Icons");
-  info->version = view("0.5.0");
+  info->version = view("0.5.1");
   info->author = view("UriFuentes");
   gApi = api;
   host::open(kLauncher);
-  logLine("ExpandedWeaponIcons 0.5.0 for Linux, build 3, loaded");
+  logLine("ExpandedWeaponIcons 0.5.1 for Linux, loaded");
   const auto image = findMappedTitle();
   if (!image) {
     logLine("GTA VI 1.0.2.1 not found: mod idle");

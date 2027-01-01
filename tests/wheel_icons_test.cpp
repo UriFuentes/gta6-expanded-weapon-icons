@@ -12,7 +12,7 @@
 namespace {
 
 constexpr std::uint64_t kDuke = 0x8539528545AF0273, kRifle = 0x25224C982D7DCC10;
-constexpr std::uint32_t kLong = 0x68553697, kShort = 0x91F589DF, kSlide = 0xD2E336FE;
+constexpr std::uint32_t kLong = 0x68553697, kShort = 0x91F589DF, kTrigger = 0xF1EEF8F5;
 constexpr std::uint32_t kFixedStock = 0x0ACBC3F4, kMagpull = 0x950A6270;
 constexpr std::uint32_t kShapeName = 0x57505601, kAmmoName = 0x3F051420;
 
@@ -39,7 +39,7 @@ class WheelIconsTest : public ::testing::Test {
     build();
     putGun(0, duke());
     putGun(1, rifle());
-    carry(duke(), 1, {kSlide, kLong});
+    carry(duke(), 1, {kTrigger, kLong});
     carry(rifle(), 2, {kFixedStock, kMagpull});
   }
   static const GunArt& duke() { return *gunWithPicture(kDuke); }
@@ -105,7 +105,7 @@ class WheelIconsTest : public ::testing::Test {
 TEST_F(WheelIconsTest, DrawsWhatIsFittedToEachGun) {
   open();
   ASSERT_TRUE(shown(0) && shown(1));
-  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kSlide, kLong}));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kLong}));
   EXPECT_EQ(opacity(0), 0);
   EXPECT_EQ(world.drawingOf[shape(1)], want(rifle(), {kFixedStock, kMagpull}));
   EXPECT_EQ(opacity(1), 0);  // the whole gun instead of it
@@ -162,13 +162,13 @@ TEST_F(WheelIconsTest, FollowsTheGunInTheSlot) {
   putGun(1, duke());  // the next one in this slot
   icons.tick(now += 16);
   EXPECT_EQ(opacity(1), 0);
-  EXPECT_EQ(world.drawingOf[shape(1)], want(duke(), {kSlide, kLong}));
+  EXPECT_EQ(world.drawingOf[shape(1)], want(duke(), {kTrigger, kLong}));
   put(world.pictures[1], widget::kPicture, std::uint64_t{0x1122});  // not a gun
   icons.tick(now += 16);
   EXPECT_FALSE(shown(1));
-  world.carried[0].parts = {kSlide, kShort};
+  world.carried[0].parts = {kTrigger, kShort};
   run();
-  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kSlide, kShort}));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kShort}));
 }
 
 // As in the recording of 2027-01-01: for another gun in the slot the game makes the picture invisible,
@@ -200,7 +200,7 @@ TEST_F(WheelIconsTest, FadesInWithTheNextGunWithoutThePlainOneShowing) {
 TEST_F(WheelIconsTest, TakesTheGunThatIsWithThePlayer) {
   carry(duke(), 9, {kShort}).equipped = false;  // another one left somewhere
   open();
-  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kSlide, kLong}));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kLong}));
   world.carried.back().atHand = true;  // now it is that one
   run();
   EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kShort}));
@@ -218,34 +218,34 @@ TEST_F(WheelIconsTest, DrawsNothingIfItIsNotClearWhichGunItIs) {
 }
 
 TEST_F(WheelIconsTest, BelievesTheGunInHandMoreThanTheInventory) {
-  holdInHand(duke(), 1, {kSlide, kLong});
+  holdInHand(duke(), 1, {kTrigger, kLong});
   open();
   EXPECT_TRUE(shown(0) && shown(1));
-  holdInHand(duke(), 1, {kSlide, kShort});
+  holdInHand(duke(), 1, {kTrigger, kShort});
   run();
-  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kSlide, kShort}));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kShort}));
   EXPECT_TRUE(shown(1));  // the one may just be later than the other
   run(1200);
   EXPECT_TRUE(shown(0) && shown(1));
   EXPECT_TRUE(logged("other parts on the"));
   world.held.reset(), world.heldId = {};  // put away it still has what was seen on it
   run(1500);
-  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kSlide, kShort}));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kShort}));
   EXPECT_TRUE(shown(1));
-  world.carried[0].parts = {kSlide};  // until something is changed
+  world.carried[0].parts = {kTrigger};  // until something is changed
   run();
   EXPECT_FALSE(shown(0));
-  world.carried[0].parts = {kSlide, kLong};
-  holdInHand(duke(), 1, {kSlide, kLong});
+  world.carried[0].parts = {kTrigger, kLong};
+  holdInHand(duke(), 1, {kTrigger, kLong});
   run();
   world.held.reset(), world.heldId = {};
   run();
-  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kSlide, kLong}));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kLong}));
 }
 
 // As in a log of 2027-01-01: the same parts, listed in another order, and then no gun in hand.
 TEST_F(WheelIconsTest, TheOrderOfThePartsDoesNotMatter) {
-  holdInHand(duke(), 1, {kLong, kSlide});
+  holdInHand(duke(), 1, {kLong, kTrigger});
   open();
   run(3000);
   EXPECT_FALSE(logged("other parts on the"));
@@ -253,17 +253,17 @@ TEST_F(WheelIconsTest, TheOrderOfThePartsDoesNotMatter) {
   world.held.reset(), world.heldId = {};
   run(3000);
   EXPECT_TRUE(shown(0) && shown(1));
-  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kSlide, kLong}));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kLong}));
 }
 
 TEST_F(WheelIconsTest, AShortLookAtTheWheelIsEnoughForTheGunInHand) {
-  holdInHand(duke(), 1, {kSlide, kShort});
+  holdInHand(duke(), 1, {kTrigger, kShort});
   run(2000);  // in hand for a while with the wheel down
   icons.seen(world.pictures[3]);
   run(200);
   world.held.reset(), world.heldId = {};
   run();
-  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kSlide, kShort}));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kShort}));
 }
 
 TEST_F(WheelIconsTest, ChecksTheGunInHandWhenItIsNotOnTheWheel) {
@@ -318,7 +318,7 @@ TEST_F(WheelIconsTest, LearnsAnUnknownSetFromTheGunInHand) {
   EXPECT_EQ(world.drawingOf[shape(2)], want(es9, parts));
   EXPECT_FALSE(logged("other parts on the"));
   EXPECT_TRUE(shown(0) && shown(1));
-  holdInHand(duke(), 1, {kSlide, kLong});  // and it stays known with another gun in hand
+  holdInHand(duke(), 1, {kTrigger, kLong});  // and it stays known with another gun in hand
   run(1500);
   EXPECT_TRUE(shown(2));
   EXPECT_EQ(world.drawingOf[shape(2)], want(es9, parts));

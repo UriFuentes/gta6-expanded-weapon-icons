@@ -12,7 +12,10 @@ struct ArtLayer {
   std::uint32_t rings;
 };
 // Another fitted part that carries this one along, in eighths of a pixel.
+// With dx == kRule it is no move but a rule about showing this one: dy == 0 hides it while `with`
+// is fitted, otherwise it shows only while one of the parts with such a rule is fitted.
 struct PartMove {
+  static constexpr std::int16_t kRule = -32768;
   std::uint32_t with;
   std::int16_t dx, dy;
 };
