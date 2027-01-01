@@ -48,9 +48,8 @@ Everything else is the same. Use one of them, not both.
 
 - All 52 guns and 1,052 parts: 713 that go on top of the icon and 339 that take the place of
   something in it, such as another stock, handguard or barrel. Any mix of them works.
-- All 118 unique guns in their own paint (main file only). A part you add to one is drawn on top, without
-  paint. If you take off or swap a visible part it came with, or give it another wrap or frame colour,
-  it shows as a normal gun with the parts that are on it. Unique knives and bats are not drawn.
+- All 118 unique guns in their own paint, with the parts they come with (main file only). Unique knives
+  and bats are not drawn.
 - About 90 parts are not drawn, because you would hardly see them: triggers, inner parts, and parts
   that look the same from the side.
 - Only the icon at the top right. The weapon wheel still shows the game's own icons.
