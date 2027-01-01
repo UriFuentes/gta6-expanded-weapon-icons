@@ -119,6 +119,35 @@ TEST_F(WheelIconsTest, DrawsWhatIsFittedToEachGun) {
   EXPECT_EQ((get<std::array<std::uint32_t, 2>>(shape(0), widget::kSizeModes)), (std::array{0u, 0u}));
 }
 
+TEST_F(WheelIconsTest, DefersFullPanelEditsAndThenDrawsAllIconsAtPanelLayout) {
+  world.deferShapes = true;
+  const auto panel = world.panels[1];
+  for (std::uint32_t i = 0; i < 8; ++i)
+    add(panel, make(rva::kPanelVtable, 0x2000 + i, {380, 244}));
+  const auto count = get<std::uint32_t>(panel, widget::kChildCount);
+  put(panel, widget::kChildCapacity, count);
+  const auto begin = get<std::uintptr_t>(panel, widget::kChildren);
+  const auto allocations = world.lists.size();
+
+  open();
+
+  EXPECT_FALSE(shown(1));
+  EXPECT_EQ(opacity(1), 100);
+  EXPECT_EQ(get<std::uintptr_t>(panel, widget::kChildren), begin);
+  EXPECT_EQ(get<std::uint32_t>(panel, widget::kChildCount), count);
+  EXPECT_EQ(get<std::uint32_t>(panel, widget::kChildCapacity), count);
+  EXPECT_EQ(world.lists.size(), allocations);
+  EXPECT_FALSE(shown(0));
+
+  world.edits.apply(world.panels[0]);
+  world.edits.apply(world.panels[1]);
+  run();
+  EXPECT_TRUE(shown(0));
+  EXPECT_TRUE(shown(1));
+  EXPECT_EQ(opacity(1), 0);
+  EXPECT_EQ(world.drawingOf[shape(1)], want(rifle(), {kFixedStock, kMagpull}));
+}
+
 TEST_F(WheelIconsTest, DoesNothingWithNothingNew) {
   open();
   const int touches = world.touches, drawings = world.drawings;

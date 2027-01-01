@@ -87,6 +87,54 @@ TEST_F(HudIconTest, AddsNothingWithoutAPartItKnows) {
   EXPECT_EQ(world.made, 0);
 }
 
+TEST_F(HudIconTest, LeavesActiveTraversalBoundsValidWhenThePanelIsFull) {
+  world.deferShapes = true;
+  const auto count = get<std::uint32_t>(world.panel, widget::kChildCount);
+  put(world.panel, widget::kChildCapacity, count);
+  const auto begin = get<std::uintptr_t>(world.panel, widget::kChildren);
+  const auto end = begin + count * sizeof(std::uintptr_t);
+  const auto allocations = world.lists.size();
+  takeRifle({kFixedStock});
+
+  run();
+
+  EXPECT_EQ(get<std::uintptr_t>(world.panel, widget::kChildren), begin);
+  EXPECT_EQ(get<std::uint32_t>(world.panel, widget::kChildCapacity), count);
+  EXPECT_EQ(get<std::uint32_t>(world.panel, widget::kChildCount), count);
+  EXPECT_EQ(get<std::uintptr_t>(world.panel, widget::kChildren) +
+                get<std::uint32_t>(world.panel, widget::kChildCount) * sizeof(std::uintptr_t),
+            end);
+  EXPECT_EQ(world.lists.size(), allocations);
+  EXPECT_EQ(world.made, 0);
+  EXPECT_EQ(world.heap, 0);
+  EXPECT_EQ(world.drawings, 0);
+  EXPECT_EQ(pictureOpacity(), 100);
+
+  world.edits.apply(world.panel);
+  run();
+  EXPECT_TRUE(shown());
+  EXPECT_EQ(pictureOpacity(), 0);
+  EXPECT_EQ(world.drawings, 1);
+  EXPECT_EQ(get<std::uint32_t>(world.panel, widget::kChildCount), count + 1);
+}
+
+TEST_F(HudIconTest, UsesSpareCapacityWithoutReplacingTheChildArray) {
+  auto& children = world.lists.emplace_back(widgets::childrenOf(world.panel));
+  children.resize(children.size() + 1);
+  put(world.panel, widget::kChildren, u(children.data()));
+  put(world.panel, widget::kChildCapacity, static_cast<std::uint32_t>(children.size()));
+  const auto begin = get<std::uintptr_t>(world.panel, widget::kChildren);
+  const auto capacity = get<std::uint32_t>(world.panel, widget::kChildCapacity);
+  const auto allocations = world.lists.size();
+
+  run();
+
+  ASSERT_TRUE(shown());
+  EXPECT_EQ(get<std::uintptr_t>(world.panel, widget::kChildren), begin);
+  EXPECT_EQ(get<std::uint32_t>(world.panel, widget::kChildCapacity), capacity);
+  EXPECT_EQ(world.lists.size(), allocations);
+}
+
 TEST_F(HudIconTest, DrawsAllFittedPartsTogether) {
   world.held = gun(kDukeGun, {kSight, kSlide, kLong, kFrame});
   run();
@@ -291,6 +339,48 @@ TEST_F(HudIconTest, SaysInTheLogWhatItDoes) {
   ASSERT_EQ(world.log.size(), 4u);
   EXPECT_NE(world.log[1].find("68553697: drawing pi_suppressor_02"), std::string::npos);
   EXPECT_EQ(world.log[3].rfind("parts on screen", 0), 0u);
+}
+
+TEST(PanelEdits, RunsOnlyBeforeTheRequestedPanelsOwnWalk) {
+  PanelEdits edits;
+  int calls = 0;
+  ASSERT_TRUE(edits.request(10, 20, [&] { ++calls; return true; }));
+  ASSERT_TRUE(edits.request(10, 20, [&] { ++calls; return true; }));
+  EXPECT_EQ(calls, 0);
+  edits.apply(30);
+  EXPECT_EQ(calls, 0);
+  edits.apply(10);
+  EXPECT_EQ(calls, 1);
+  edits.apply(10);
+  EXPECT_EQ(calls, 1);
+}
+
+TEST(PanelEdits, StopsRetryingAFailedAttachment) {
+  PanelEdits edits;
+  int calls = 0;
+  for (int i = 0; i < 3; ++i) {
+    ASSERT_TRUE(edits.request(10, 20, [&] { ++calls; return false; }));
+    edits.apply(10);
+  }
+  EXPECT_EQ(calls, 3);
+  EXPECT_FALSE(edits.request(10, 20, [&] { ++calls; return false; }));
+  edits.apply(10);
+  EXPECT_EQ(calls, 3);
+}
+
+TEST(PanelEdits, ReplacesAStalePictureRequestAndBoundsPendingWork) {
+  PanelEdits edits;
+  int oldCalls = 0, newCalls = 0;
+  ASSERT_TRUE(edits.request(10, 20, [&] { ++oldCalls; return true; }));
+  ASSERT_TRUE(edits.request(10, 21, [&] { ++newCalls; return true; }));
+  edits.apply(10);
+  EXPECT_EQ(oldCalls, 0);
+  EXPECT_EQ(newCalls, 1);
+  for (std::uintptr_t panel = 1; panel <= 64; ++panel)
+    ASSERT_TRUE(edits.request(panel, 100, [] { return true; }));
+  EXPECT_FALSE(edits.request(65, 100, [] { return true; }));
+  edits.apply(1);
+  EXPECT_TRUE(edits.request(65, 100, [] { return true; }));
 }
 
 // Not a check: how long the work takes, on this computer.

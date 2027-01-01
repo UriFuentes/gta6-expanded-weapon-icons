@@ -21,6 +21,7 @@ struct HudFns {
   std::uint32_t (*paintCount)(std::uintptr_t widget);
   void (*forgetShape)(std::uintptr_t widget);
   void (*setPictureHidden)(std::uintptr_t picture, bool hidden);
+  bool (*queueShape)(std::uintptr_t panel, std::uintptr_t picture, std::function<bool()> edit) = nullptr;
 };
 
 using LogFn = std::function<void(const std::string&)>;
@@ -58,7 +59,8 @@ class PictureCover {
   void hidePicture();
   void showPicture();
   bool present() const;
-  bool attach(std::uintptr_t panel);
+  enum class Attachment { ready, queued, failed };
+  Attachment attach(std::uintptr_t panel);
   bool samePlace();
   void check(std::uint64_t nowMs);
   void say(const std::string& line) const { if (log_) log_(line); }

@@ -15,19 +15,35 @@
 #include "preview/hidden_pictures.h"
 #include "preview/hud_icon.h"
 #include "preview/paint.h"
+#include "preview/panel_edits.h"
 #include "preview/wheel_icons.h"
 
 namespace {
 
 using TickFn = void (*)(void*);
+using LayoutFn = void (*)(void*, void*);
 
 std::uintptr_t gBase = 0;
 std::atomic<TickFn> gTick{nullptr}, gWheelTick{nullptr};
 std::atomic<RenderFn> gImageRender{nullptr};
+std::atomic<LayoutFn> gPanelLayout{nullptr};
+PanelEdits gPanelEdits;
+void (*gInvalidateLayout)(void*) = nullptr;
 std::optional<GunReader> gGuns;  // both UI thread only
 std::optional<HudIcon> gIcon;
 std::optional<WheelIcons> gWheel;  // not there if the inventory cannot be read
 std::uint64_t gLastMs = 0, gLastWheelMs = 0;
+
+bool queueShape(std::uintptr_t panel, std::uintptr_t picture, PanelEdits::Edit edit) {
+  if (!gPanelEdits.request(panel, picture, std::move(edit))) return false;
+  gInvalidateLayout(reinterpret_cast<void*>(panel));
+  return true;
+}
+
+void onPanelLayout(void* panel, void* state) {
+  gPanelEdits.apply(reinterpret_cast<std::uintptr_t>(panel));
+  gPanelLayout.load()(panel, state);
+}
 
 // From whatever the game calls often while the wheel is up, once in a frame.
 void wheelTick(std::uint64_t now) {
@@ -116,6 +132,12 @@ bool previewStart(const ImageInfo& image) {
     logLine("mod idle");
     return false;
   }
+  std::uintptr_t layout = 0;
+  if (!readAt(gBase + rva::kPanelLayout.at, layout) ||
+      layout != gBase + rva::kPanelLayout.original) {
+    logLine("panel layout callback not as expected: mod idle");
+    return false;
+  }
   // Without these only the wheel stays as the game has it.
   bool inventory = true;
   for (const rva::Fn& f : {rva::kPlayerInventory, rva::kChildrenOf}) inventory = usable(f) && inventory;
@@ -156,7 +178,13 @@ bool previewStart(const ImageInfo& image) {
                    &paintSet,
                    &paintCount,
                    &paintForget,
-                   &setPictureHidden};
+                    &setPictureHidden,
+                    &queueShape};
+  gInvalidateLayout = hud.invalidateLayout;
+  if (!takeEntry<LayoutFn>(rva::kPanelLayout, gPanelLayout, &onPanelLayout, "panel layout")) {
+    logLine("panel layout class not usable: mod idle");
+    return false;
+  }
   gIcon.emplace(hud, [] { return gGuns->readHeld(); }, gBase, log);
   if (inventory) {
     gWheel.emplace(hud,

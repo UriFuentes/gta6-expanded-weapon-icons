@@ -110,8 +110,10 @@ void PictureCover::show(const GunArt& gun, const FittedArt& fitted, std::uint64_
     showPicture();
     visible_ = false;
     if (attachFailures_ >= kMaxAttachFailures) return;
-    if (!attach(widgets::parentOf(picture_))) {
-      if (++attachFailures_ == kMaxAttachFailures) say("no place for the drawing beside the picture");
+    const auto attached = attach(widgets::parentOf(picture_));
+    if (attached != Attachment::ready) {
+      if (attached == Attachment::failed && ++attachFailures_ == kMaxAttachFailures)
+        say("no place for the drawing beside the picture");
       return;
     }
   }
@@ -154,24 +156,36 @@ void PictureCover::show(const GunArt& gun, const FittedArt& fitted, std::uint64_
   check(nowMs);
 }
 
-bool PictureCover::attach(std::uintptr_t panel) {
-  if (widgets::classOf(panel, base_) != rva::kPanelVtable) return false;
+PictureCover::Attachment PictureCover::attach(std::uintptr_t panel) {
+  if (widgets::classOf(panel, base_) != rva::kPanelVtable) return Attachment::failed;
   std::uintptr_t shape = widgets::childNamed(panel, kShapeName);
   const bool found = shape != 0;
   std::uint32_t count = 0;
   readAt(panel + widget::kChildCount, count);
   if (!found) {
+    if (fns_.queueShape) {
+      auto fns = fns_;
+      fns.queueShape = nullptr;
+      const bool accepted = fns_.queueShape(panel, picture_,
+          [fns, base = base_, picture = picture_, panel] {
+            if (widgets::classOf(picture, base) != rva::kImageVtable ||
+                widgets::parentOf(picture) != panel)
+              return true;
+            PictureCover cover(fns, base, {}, Kind::hud, {});
+            cover.take(picture);
+            return cover.attach(panel) == Attachment::ready;
+          });
+      return accepted ? Attachment::queued : Attachment::failed;
+    }
     std::uint32_t capacity = 0;
     std::uintptr_t children = 0;
     if (!readAt(panel + widget::kChildCapacity, capacity) ||
         !readAt(panel + widget::kChildren, children) || count > 4096 || capacity < count)
-      return false;
+      return Attachment::failed;
     std::uintptr_t heap = 0;
     fns_.heapEnter(&heap, 0);
     bool ok = capacity > count;
     if (!ok) {
-      // Make room first and leave the old list allocated, so that nothing going through the
-      // list right now is left with freed memory.
       const std::uint32_t bigger = count + 4;
       void* list = fns_.heapAlloc(8, bigger * 8ull);
       if (list && (count == 0 || safeCopy(list, ptr(children), count * 8ull)))
@@ -195,7 +209,7 @@ bool PictureCover::attach(std::uintptr_t panel) {
            fns_.insertChild(ptr(panel), ptr(shape), last ? 0xFFFFFFFF : static_cast<std::uint32_t>(at)) != 0;
     }
     fns_.heapLeave(heap);
-    if (!ok) return false;
+    if (!ok) return Attachment::failed;
   }
   panel_ = panel;
   shape_ = shape;
@@ -207,7 +221,7 @@ bool PictureCover::attach(std::uintptr_t panel) {
   std::snprintf(b, sizeof b, " (%u children)", count);
   say(std::string(found ? "drawing found again in " : "drawing added to ") +
       widgets::describe(panel, base_) + b);
-  return true;
+  return Attachment::ready;
 }
 
 // Says once in the log whether the parts really got drawn.
