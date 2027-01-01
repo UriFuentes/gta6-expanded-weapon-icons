@@ -176,6 +176,21 @@ TEST_F(HudIconTest, SwapsThePictureForTheWholeGun) {
   EXPECT_EQ(world.drawing, draw(partOf(kRifle, kMagpull), 0.75f));
 }
 
+TEST_F(HudIconTest, PaintsAUniqueGun) {
+  const GunArt& es9 = *std::ranges::find(art(), std::string("Girardi ES9"), [](const GunArt& x) { return std::string(x.name); });
+  put(world.picture, widget::kPicture, es9.hudPicture);
+  const std::vector<std::uint32_t> parts{0x6C02DA1F, 0x5987EB56, 0x505E4B62, 0x3C7FCAB1, 0x42B2465F,
+                                         0xEE48726A, 0x798CF3EB, 0x2AE4A682, 0xD9E83DC4};
+  world.held = gun(es9.weapon, parts);
+  run();
+  ASSERT_TRUE(shown());
+  EXPECT_EQ(world.drawing, drawFitted(fittedArt(es9, parts), 0.75f));
+  EXPECT_EQ(pictureOpacity(), 0);
+  EXPECT_TRUE(std::ranges::any_of(world.log, [](const std::string& s) {
+    return s.find("it is Quarter Mile ES9: its own paint") != std::string::npos;
+  }));
+}
+
 TEST_F(HudIconTest, GivesThePictureBackAtOnce) {
   const auto start = [&] {
     takeRifle({kFixedStock});

@@ -1,13 +1,18 @@
 <#
- package.ps1 - make the release zip in <repo>\dist from build\Release.
+ package.ps1 - make the two release zips in <repo>\dist from build\Release.
  Usage:  powershell -File tools\build.ps1 -Config Release; powershell -File tools\package.ps1
 #>
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $dist = Join-Path $repo 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-$files = 'build\Release\WeaponPreview.asi', 'INSTALL.txt', 'LICENSE' |
-  ForEach-Object { Join-Path $repo $_ }
-$zip = Join-Path $dist 'WeaponPreview.zip'
-Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
-Write-Output $zip
+$made = [ordered]@{
+  'WeaponPreview.zip'              = 'build\Release\WeaponPreview.asi'
+  'WeaponPreview-normal-icons.zip' = 'build\Release\normal-icons\WeaponPreview.asi'
+}
+foreach ($name in $made.Keys) {
+  $files = $made[$name], 'INSTALL.txt', 'LICENSE' | ForEach-Object { Join-Path $repo $_ }
+  $zip = Join-Path $dist $name
+  Compress-Archive -LiteralPath $files -DestinationPath $zip -Force
+  Write-Output $zip
+}

@@ -113,7 +113,12 @@ TEST(GunArt, PartsMoveWithWhatCarriesThem) {
     for (const PartArt& p : g.parts)
       for (const PartMove& m : p.moves) {
         const auto carrier = std::ranges::find(g.parts, m.with, &PartArt::part);
-        ASSERT_NE(carrier, g.parts.end()) << g.name << " " << p.name;
+        if (carrier == g.parts.end()) {  // one that is not drawn on top: a barrel, say
+          EXPECT_TRUE(std::ranges::find(g.fits, m.with, &Fit::part) != g.fits.end() ||
+                      std::ranges::find(g.pieces, m.with, &PartArt::part) != g.pieces.end())
+              << g.name << " " << p.name;
+          continue;
+        }
         const PartArt* two[]{&*carrier, &p};
         const auto alone = readDrawing(draw(p, 1)), both = readDrawing(drawParts(two, 1));
         if (carrier->order > p.order || !carrier->moves.empty()) continue;
@@ -177,6 +182,129 @@ TEST(GunArt, SwappedPartsLeaveNothingOfTheOldOnes) {
     EXPECT_TRUE(names.contains(on)) << on;
 }
 
+TEST(GunArt, KnowsEveryUniqueGunByTheParts) {
+  art();
+  ASSERT_EQ(allPaintedGuns().size(), 118u);
+  std::set<std::string> names;
+  for (const PaintedGun& u : allPaintedGuns()) {
+    names.insert(u.art.name);
+    int guns = 0;
+    for (const GunArt& g : art()) {
+      if (g.weapon != u.gun->weapon) continue;
+      ++guns;
+      const FittedArt a = fittedArt(g, u.kit);
+      EXPECT_EQ(a.unique, &u) << u.art.name;
+      EXPECT_TRUE(a.whole && a.painted) << u.art.name;
+      ASSERT_EQ(a.parts.size(), 1u) << u.art.name;
+      const Drawing d = drawFitted(a, 1);
+      EXPECT_LE(d.fills.size(), 62u) << u.art.name;
+      EXPECT_EQ(readDrawing(d).size(), u.art.rings.size()) << u.art.name;
+    }
+    EXPECT_GT(guns, 0) << u.art.name;
+    EXPECT_LE(u.art.points.size(), 2 * 15000u) << u.art.name;
+  }
+  EXPECT_EQ(names.size(), 118u);
+}
+
+TEST(GunArt, NormalGunsAreNotTakenForUniqueOnes) {
+  for (const GunArt& g : art()) {
+    EXPECT_EQ(fittedArt(g, {}).unique, nullptr);
+    std::vector<std::uint32_t> all;
+    for (const Fit& f : g.fits) all.push_back(f.part);
+    EXPECT_EQ(fittedArt(g, all).unique, nullptr) << g.name;
+  }
+}
+
+namespace {
+const std::vector<std::uint32_t> kQuarterMile{0x6C02DA1F, 0x5987EB56, 0x505E4B62, 0x3C7FCAB1, 0x42B2465F,
+                                              0xEE48726A, 0x798CF3EB, 0x2AE4A682, 0xD9E83DC4};  // from a log
+const GunArt& es9() {
+  return *std::ranges::find(art(), std::string("Girardi ES9"), [](const GunArt& g) { return std::string(g.name); });
+}
+}  // namespace
+
+TEST(GunArt, AUniqueGunShowsWhatIsDoneToIt) {
+  const GunArt& g = es9();
+  auto parts = kQuarterMile;
+  const FittedArt asFound = fittedArt(g, parts);
+  ASSERT_TRUE(asFound.painted);
+  EXPECT_STREQ(asFound.unique->art.name, "Quarter Mile ES9");
+
+  // A part added: on top of the paint.
+  const auto kit = asFound.unique->kit;
+  const auto added = std::ranges::find_if(g.parts, [&](const PartArt& p) {
+    return std::string(p.name).starts_with("pi_flashlight") && std::ranges::find(kit, p.part) == kit.end();
+  });
+  ASSERT_NE(added, g.parts.end());
+  parts.push_back(added->part);
+  const FittedArt more = fittedArt(g, parts);
+  EXPECT_TRUE(more.painted);
+  EXPECT_EQ(more.parts, (std::vector{&asFound.unique->art, &*added}));
+  EXPECT_LE(drawFitted(more, 1).fills.size(), 62u);
+
+  // Its suppressor taken off: the normal drawing, which shows the gun as it is.
+  auto less = kQuarterMile;
+  const auto seen = std::ranges::find_if(less, [&](std::uint32_t n) {
+    return std::ranges::find(g.fits, n, &Fit::part) != g.fits.end();
+  });
+  ASSERT_NE(seen, less.end());
+  less.erase(seen);
+  EXPECT_FALSE(fittedArt(g, less).painted);
+  EXPECT_NE(fittedArt(g, less).unique, nullptr);
+
+  // Wrapped in something else.
+  auto wrapped = kQuarterMile;
+  wrapped.push_back(asFound.unique->cover[0]);
+  EXPECT_FALSE(fittedArt(g, wrapped).painted);
+  // Without its number it is an ordinary gun.
+  auto plain = kQuarterMile;
+  plain.erase(plain.begin());
+  EXPECT_EQ(fittedArt(g, plain).unique, nullptr);
+}
+
+TEST(GunArt, NothingIsLostFromAUniqueGunWithPartsAdded) {
+  art();
+  std::size_t tried = 0;
+  for (const PaintedGun& u : allPaintedGuns())
+    for (const GunArt& g : art()) {
+      if (g.weapon != u.gun->weapon) continue;
+      for (const PartArt& p : u.gun->parts) {
+        std::vector<std::uint32_t> with(u.kit.begin(), u.kit.end());
+        with.push_back(p.part);
+        const FittedArt a = fittedArt(g, with);
+        if (!a.painted || a.parts.size() < 2) continue;
+        const Drawing d = drawFitted(a, 1);
+        ASSERT_LE(d.fills.size(), 62u);
+        EXPECT_EQ(readDrawing(d).size(), u.art.rings.size() + p.rings.size()) << u.art.name << " " << p.name;
+        ++tried;
+      }
+    }
+  EXPECT_GT(tried, 500u);
+}
+
+TEST_F(GunArtFile, TheOtherVersionDiffersOnlyInTheUniqueGuns) {
+  art();
+  const auto all = [] {
+    std::vector<Drawing> o;
+    for (const GunArt& g : allGunArt())
+      for (const Fit& f : g.fits) {
+        const std::uint32_t one[]{f.part};
+        o.push_back(drawFitted(fittedArt(g, one), 1));
+      }
+    return o;
+  };
+  const auto mine = all();
+  std::ifstream in(WP_PLAIN_ART, std::ios::binary);
+  const std::vector<char> raw{std::istreambuf_iterator<char>(in), {}};
+  ASSERT_TRUE(loadGunArt(std::as_bytes(std::span(raw))));
+  EXPECT_TRUE(allPaintedGuns().empty());
+  EXPECT_TRUE(mine == all());
+  const GunArt& g = es9();
+  const FittedArt a = fittedArt(g, kQuarterMile);
+  EXPECT_EQ(a.unique, nullptr);
+  EXPECT_FALSE(a.parts.empty());  // its suppressor on the game's picture, as in 0.3.0
+}
+
 TEST_F(GunArtFile, RefusesDamagedFiles) {
   EXPECT_FALSE(loadGunArt({}));
   auto f = copyOfFile();
@@ -185,7 +313,7 @@ TEST_F(GunArtFile, RefusesDamagedFiles) {
   EXPECT_FALSE(loadGunArt(f));
   EXPECT_TRUE(allGunArt().empty());
   f = copyOfFile();
-  f[48 + 16] = std::byte{0xFF}, f[48 + 18] = std::byte{0xFF};  // the first gun's first part
+  f[56 + 16] = std::byte{0xFF}, f[56 + 18] = std::byte{0xFF};  // the first gun's first part
   EXPECT_FALSE(loadGunArt(f));
 }
 
@@ -203,7 +331,7 @@ TEST(GunArt, DISABLED_Dump) {
     std::vector<std::uint32_t> numbers;
     for (std::uint32_t n; s >> n;) numbers.push_back(n);
     const FittedArt a = fittedArt(*gunWithPicture(picture), numbers);
-    const Drawing d = drawParts(a.parts, 1);
+    const Drawing d = drawFitted(a, 1);
     out << "G " << std::hex << picture << std::dec << " " << a.whole << "\n";
     for (const ReadPath& p : readDrawing(d)) {
       out << (p.newLayer ? "L " : "R ") << d.fills.at(p.fill - 1);

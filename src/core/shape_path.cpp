@@ -42,18 +42,27 @@ void ShapePainter::layer(std::uint32_t fillArgb, std::uint32_t strokeArgb, float
   newLayer_ = true;
 }
 
-bool ShapePainter::fillLayer(std::uint32_t fillArgb, std::size_t most) {
+void ShapePainter::fillLayer(std::uint32_t fillArgb, std::size_t most) {
   auto at = std::ranges::find(d_.fills, fillArgb);
   if (at == d_.fills.end()) {
-    if (d_.fills.size() >= most) return false;
-    at = d_.fills.insert(at, fillArgb);
+    if (d_.fills.size() < most) {
+      at = d_.fills.insert(at, fillArgb);
+    } else {
+      at = std::ranges::min_element(d_.fills, {}, [&](std::uint32_t c) {
+        int sum = 0;
+        for (int s = 0; s < 32; s += 8) {
+          const int d = static_cast<int>(c >> s & 255) - static_cast<int>(fillArgb >> s & 255);
+          sum += d * d;
+        }
+        return sum;
+      });
+    }
   }
   endPath();
   style_[0] = styleIndex(static_cast<std::size_t>(at - d_.fills.begin()) + 1);
   style_[2] = 0;
   filled_ = true;
   newLayer_ = true;
-  return true;
 }
 
 void ShapePainter::endPath() {

@@ -132,6 +132,8 @@ bool previewStart(const ImageInfo& image) {
   std::size_t parts = 0;
   for (const GunArt& g : allGunArt()) parts += g.fits.size();
   logLine("running, art for " + std::to_string(allGunArt().size()) + " guns and " +
-          std::to_string(parts) + " parts");
+          std::to_string(parts) + " parts, " +
+          (allPaintedGuns().empty() ? "normal icons for unique guns"
+                                    : std::to_string(allPaintedGuns().size()) + " unique guns"));
   return true;
 }

@@ -22,9 +22,9 @@ class ShapePainter {
  public:
   // Starts a layer over everything drawn so far. Colours are ARGB; 0 = none.
   void layer(std::uint32_t fillArgb, std::uint32_t strokeArgb = 0, float strokeWidth = 0);
-  // The same with a fill only, sharing the fill of an earlier layer of that colour. False, and
-  // no layer, if it would need more than `most` different ones.
-  bool fillLayer(std::uint32_t fillArgb, std::size_t most);
+  // The same with a fill only, sharing the fill of an earlier layer of that colour. Once there are
+  // `most` different ones it takes the nearest of those.
+  void fillLayer(std::uint32_t fillArgb, std::size_t most);
 
   void move(float x, float y);
   void line(float x, float y);

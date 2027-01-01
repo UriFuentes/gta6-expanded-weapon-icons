@@ -36,14 +36,26 @@ set_target_properties(WeaponProbe PROPERTIES SUFFIX ".asi" PREFIX "")
 
 set_source_files_properties(src/preview/art.rc PROPERTIES
   OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art.bin)
+set_source_files_properties(src/preview/art_plain.rc PROPERTIES
+  OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art_plain.bin)
 add_library(WeaponPreview SHARED src/preview/dllmain.cpp src/preview/art.rc)
 target_link_libraries(WeaponPreview PRIVATE wp_mod)
 set_target_properties(WeaponPreview PROPERTIES SUFFIX ".asi" PREFIX "")
+
+# The same mod without the paint of the unique guns. The same file name, so that only one of the
+# two can be installed.
+add_library(WeaponPreviewPlain SHARED src/preview/dllmain.cpp src/preview/art_plain.rc)
+target_link_libraries(WeaponPreviewPlain PRIVATE wp_mod)
+set_target_properties(WeaponPreviewPlain PROPERTIES SUFFIX ".asi" PREFIX "" OUTPUT_NAME WeaponPreview
+  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/normal-icons
+  ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/normal-icons)
 
 enable_testing()
 add_executable(wp_tests tests/addresses_test.cpp tests/entry_check_test.cpp
   tests/guns_test.cpp tests/ui_scan_test.cpp tests/gun_art_test.cpp tests/paint_test.cpp
   tests/hud_icon_test.cpp src/preview/art.rc)
 target_link_libraries(wp_tests PRIVATE wp_mod GTest::gtest_main)
+target_compile_definitions(wp_tests PRIVATE
+  WP_PLAIN_ART="${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art_plain.bin")
 include(GoogleTest)
 gtest_discover_tests(wp_tests DISCOVERY_MODE PRE_TEST)

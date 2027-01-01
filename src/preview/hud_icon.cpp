@@ -71,7 +71,11 @@ void HudIcon::lookAtGun(const GunArt& gun, std::uint64_t nowMs) {
     numbers.push_back(p.name);
   }
   fitted_ = fittedArt(gun, numbers);
-  s += fitted_.parts.empty() ? ": nothing to draw" : fitted_.whole ? ": whole gun with" : ": drawing";
+  if (fitted_.unique) s += std::string(", it is ") + fitted_.unique->art.name;
+  s += fitted_.painted         ? ": its own paint, parts"
+       : fitted_.parts.empty() ? ": nothing to draw"
+       : fitted_.whole         ? ": whole gun with"
+                               : ": drawing";
   for (const Fit& f : gun.fits)
     if (!fitted_.parts.empty() && std::ranges::find(numbers, f.part) != numbers.end())
       s += std::string(" ") + f.name;
@@ -175,7 +179,7 @@ void HudIcon::show(const GunArt& gun, std::uint64_t nowMs) {
   }
   const float scale = size[0] / gun.width;
   if (drawn_ != fitted_ || drawnScale_ != scale) {
-    fns_.setDrawing(drawParts(fitted_.parts, scale));
+    fns_.setDrawing(drawFitted(fitted_, scale));
     drawn_ = {};
     paintsBefore_ = fns_.paintCount();
     painted_ = false;

@@ -36,6 +36,15 @@ struct Fit {
   std::uint32_t removes;  // one bit for each piece of the plain gun
   bool replaces;          // the game's picture is wrong with it
 };
+// A unique gun: the whole of it in its own paint, with the parts it comes with.
+struct GunArt;
+struct PaintedGun {
+  const GunArt* gun;  // what it is when not painted
+  PartArt art;
+  std::span<const std::uint32_t> key;    // all of these fitted: it is this gun
+  std::span<const std::uint32_t> kit;    // the parts it comes with
+  std::span<const std::uint32_t> cover;  // wraps and frame colours: another one hides its paint
+};
 struct GunArt {
   std::uint32_t weapon;
   const char* name;
@@ -55,13 +64,22 @@ bool loadGunArt(std::span<const std::byte> file);
 std::span<const GunArt> allGunArt();
 // The gun with this HUD picture, or null.
 const GunArt* gunWithPicture(std::uint64_t picture);
+// The unique guns; none in the version without their paint.
+std::span<const PaintedGun> allPaintedGuns();
 // What to draw for a gun with these parts fitted. `whole`: instead of the game's picture, not on
-// top of it.
+// top of it. A unique gun is drawn in its own paint as long as all visible parts it came with are
+// on it; parts added to it go on top.
 struct FittedArt {
   bool whole = false;
+  const PaintedGun* unique = nullptr;  // which one it is, also when its paint cannot be used
+  bool painted = false;
   std::vector<const PartArt*> parts;
   bool operator==(const FittedArt&) const = default;
 };
 FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted);
 // The drawing of these parts together, lowest first, `scale` UI units to a pixel of the picture.
-Drawing drawParts(std::span<const PartArt* const> parts, float scale);
+// `unseen`: parts that are on the gun without being drawn here, but may carry others along.
+Drawing drawParts(std::span<const PartArt* const> parts, float scale,
+                  std::span<const std::uint32_t> unseen = {});
+// The same for what fittedArt() gave.
+Drawing drawFitted(const FittedArt& art, float scale);

@@ -1,4 +1,4 @@
-"""pack.py OUTDIR TEXDIR PIECESDIR: all add-on parts (done, not a replacement) of both catalogs, and every gun in pieces (pieces.py) -> gun_art.bin, art.json (for checks)"""
+"""pack.py OUTDIR TEXDIR PIECESDIR: all add-on parts (done, not a replacement) of both catalogs, every gun in pieces (pieces.py) and the painted guns (flat.py) -> gun_art.bin, gun_art_plain.bin (the same without the painted guns), art.json (for checks)"""
 import sys,os,json,struct,time; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from shapes import *
 from concurrent.futures import ProcessPoolExecutor
@@ -30,6 +30,21 @@ def job(a):
         for _ in range(8): t=((P[:,None]-cen)**2).sum(2).argmin(1); cen=np.array([np.average(P[t==i],0,w[t==i]) if (t==i).any() else cen[i] for i in range(len(cen))])
         t=((P[:,None]-cen)**2).sum(2).argmin(1); mp={c:0xFF000000|sum(int(v)<<s for v,s in zip(np.round(cen[i]),(16,8,0))) for c,i in zip(k,t)}
     return {m:([(mp.get(c,c),r) for c,r in L],u) for m,(L,u) in o.items()}
+def painted():
+    """the unique guns: [dict(id, name, weapon, key, kit)], key: numbers that only this gun has; and the numbers of wraps and frame colours, which hide a gun's own paint"""
+    import zipfile,collections
+    z=zipfile.ZipFile(f'{ART}/source/wdata/w.zip'); rd=lambda n:[json.loads(l) for l in z.read(n).decode('utf8').split('\n') if l.strip()]
+    N={m['id']:m['name'] for m in json.load(open(f'{ART}/source/cards/names.json',encoding='utf8'))}; D={d['item'].lower():d for d in rd('weapon_mods.jsonl')}; about=lambda m:D.get(m.lower()) or {}
+    U=[dict(id=k['catalog_id'],name=N[k['catalog_id']],weapon=x['weapon_hash'],kit=[m['mod'] for m in k['mods']],loose=[m['mod'] for m in k['mods'] if m['slot'] is None]) for x in rd('weapons.jsonl') for k in x['kits'] if k['catalog_id'] in N]; assert len(U)==len(N)
+    own={k['id']:g['spec'] for d,g in guns() for k in json.load(open(d+'gun.json'))['kits']}   # the lists of the K17 are missing there
+    for u in U: u['spec']=own.get(u['id']) or 'weaponspec_pistol_polymer_'+('auto' if u['id'].startswith('weaponkit_pistol_polymer_auto') else 'default')
+    use=collections.Counter(m for u in U for m in set(u['kit'])); parts={num(e['mod']) for _,g in guns() for e in g['mods']}
+    for u in U:
+        own=[m for m in u['loose'] if use[m]==1 and num(m) not in parts]; main=[m for m in own if not about(m).get('category_name')]
+        # the number of the paint; of several without a place in the shop the cheapest; a gun painted with plain colours only is known by all of those together
+        if len(main)>1: main=sorted((m for m in main if not about(m).get('name')),key=lambda m:about(m).get('price') or 0)[:1]
+        u['key']=main or own; assert main and len(main)==1 or not main and len(own)>1,(u['name'],main,own)
+    return sorted(U,key=lambda u:u['id']),sorted({num(m) for m,d in D.items() if (d.get('category_name') or '').startswith(('Modify > Cosmetics > Wraps','Modify > Cosmetics > Colors > Primary Frame'))})
 def name(e): return e['models'][-1].removeprefix('w_').removeprefix('at_')
 def num(m):
     if m.startswith('0x'): return int(m,16)
@@ -56,21 +71,32 @@ if __name__=='__main__':
         for m,(L,u) in r.items():
             e=A[m]; idx[m],pt=art(L,u,ORDER.index(e['slot']))
             js.append(dict(mod=m,layers=L,under=u,points=pt))
+        f=f"{pcs}/{g['spec']}.json"; pj=json.load(open(f)); carried={}
+        for p in pj['pieces']:
+            if p['part'] and p['moves']: carried.setdefault(num(p['part']),{num(x):v for x,v in p['moves'].items()})
+        shown={num(x) for x in r}|{num(m) for m,e in A.items() if e.get('same_as') in r}   # only what takes the place of something carries parts of a painted gun
         same={m:e['same_as'] for m,e in A.items() if e.get('same_as') in r}
         for m in list(r)+list(same):
-            e=A[same.get(m,m)]; mv=[(num(x),-v[0],v[1]) for x,v in (e.get('moves_with') or {}).items() if x in r]
+            e=A[same.get(m,m)]; mv=[(num(x),-v[0],v[1]) for x,v in (e.get('moves_with') or {}).items() if x in r]; seen={x for x,_,_ in mv}; mv+=[(x,dx,dy) for x,(dx,dy) in carried.get(num(m),{}).items() if x not in seen and x not in shown]
             T['parts'].append(struct.pack('<5I',num(m),s(name(e)),idx[same.get(m,m)],len(T['moves']),len(mv)))
             for x,dx,dy in mv: T['moves'].append(struct.pack('<I2h',x,round(dx*Q),round(dy*Q)))
-        f=f"{pcs}/{g['spec']}.json"; pj=json.load(open(f)) if os.path.exists(f) or 'PARTIAL' not in os.environ else dict(pieces=[dict(bit=0,part=0,name='x',layers=[],under=0,moves={})],fits=[]); fp=len(T['pieces']); ff=len(T['fits']); assert max([p['bit'] for p in pj['pieces']])<32
+        fp=len(T['pieces']); ff=len(T['fits']); assert max([p['bit'] for p in pj['pieces']])<32
         for o,p in enumerate(pj['pieces']):
             i,_=art(p['layers'],p['under'],o); T['pieces'].append(struct.pack('<IiIIII',num(p['part']) if p['part'] else 0,p['bit'],s(name(A[p['part']]) if p['part'] else p['name'].removeprefix('w_').removeprefix('at_')),i,len(T['moves']),len(p['moves'])))
             for x,(dx,dy) in p['moves'].items(): T['moves'].append(struct.pack('<I2h',num(x),round(dx*Q),round(dy*Q)))
         F={f['part']:f for f in pj['fits']}
         for m,to in [(m,m) for m in F]+[(m,e['same_as']) for m,e in A.items() if e.get('same_as') in F]: f=F[to]; T['fits'].append(struct.pack('<5I',num(m),num(to),s(name(A[m])),f['removes'],int(f['replaces'])))
         T['guns'].append(struct.pack('<Q8I',int(g['icon_hud'],16),int(g['weapon_hash'],16),s(g['name']),first,len(T['parts'])-first,fp,len(T['pieces'])-fp,ff,len(T['fits'])-ff)); J.append(dict(folder=d,spec=g['spec'],icon=g['icon_hud'],parts=js))
-    if len(text)%2: text.append(0)
-    if len(T['rings'])%2: T['rings'].append(b'\0\0')
-    cnt=[len(T[k]) for k in('guns','parts','pieces','fits','arts','moves','layers','rings')]+[np_,len(text)]
-    body=b''.join(b''.join(T[k]) for k in('guns','parts','pieces','fits','arts','moves','layers','rings','points')); data=b'WPA2'+struct.pack('<11I',0,*cnt)+body+bytes(text)
-    open(out+'/gun_art.bin','wb').write(data); json.dump(J,open(out+'/art.json','w'))
-    pts=sorted((p['points'],g['spec'],p['mod']) for g in J for p in g['parts']); print(dict(zip(('guns','parts','pieces','fits','arts','moves','layers','rings','values','text'),cnt)),len(data)/1e6,'MB'); print('points per part, median',pts[len(pts)//2][0],'most',pts[-4:]); print('%.0f s'%(time.time()-t0))
+    K=('guns','parts','pieces','fits','skins','arts','moves','layers','numbers','rings')
+    def write(file):
+        t=bytes(text)+b'\0'*(len(text)%2); rg=T['rings']+[b'\0\0']*(len(T['rings'])%2); q={**T,'rings':rg}; cnt=[len(q[k]) for k in K]+[np_,len(t)]
+        data=b'WPA3'+struct.pack('<13I',0,*cnt)+b''.join(b''.join(q[k]) for k in K+('points',))+t; open(out+'/'+file,'wb').write(data); print(file,dict(zip(K+('values','text'),cnt)),len(data)/1e6,'MB')
+    T['skins']=[]; T['numbers']=[]; write('gun_art_plain.bin')
+    U,cover=painted()
+    def numbers(v):
+        f=len(T['numbers']); T['numbers']+=[struct.pack('<I',x) for x in v]; return f,len(v)
+    cov=numbers(cover); at={g['spec']:i for i,(_,g) in enumerate(G)}; assert all(int(G[at[u['spec']]][1]['weapon_hash'],16)==int(u['weapon'],16) for u in U)
+    for u in U:
+        L=[(c,r) for c,r in json.load(open(f"{ART}/unique/fl/{u['id']}.json"))]; i,_=art(L,1,0); T['skins'].append(struct.pack('<9I',at[u['spec']],s(u['name']),i,*numbers([num(m) for m in u['key']]),*numbers([num(m) for m in u['kit']]),*cov))
+    write('gun_art.bin'); json.dump(J,open(out+'/art.json','w')); json.dump(U,open(out+'/unique.json','w'))
+    pts=sorted((p['points'],g['spec'],p['mod']) for g in J for p in g['parts']); print('points per part, median',pts[len(pts)//2][0],'most',pts[-4:]); print('%.0f s'%(time.time()-t0))
