@@ -140,4 +140,11 @@ and `tools\install-mod.ps1` copies it into Darner's `mods` folder (`-Probe` for 
 
 ## Credits
 
+**[LeonidaPedia](https://leonidapedia.wiki)** was the reference for the attachments and the unique guns.
+Its [downloads](https://leonidapedia.wiki/downloads/) have the weapon and attachment models, the game's
+icons, and the lists of which parts fit which gun, and its weapon pictures show the paint of every unique
+gun. Thank you!
+
+LeonidaPedia has nothing to do with making this mod, so please report problems with the mod here.
+
 This is an unofficial fan project, not affiliated with Rockstar Games or Take-Two Interactive.
