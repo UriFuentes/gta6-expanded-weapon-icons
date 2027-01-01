@@ -8,6 +8,10 @@ paint. Everything is drawn in the style of the game's own icons.
 
 *Drawn by the mod's own code, outside the game.*
 
+> **This mod is vibecoded.** The code and the drawings were made with AI (Claude). I test it in my own
+> game, but not every gun, part and runner, so expect a bug here and there. Use it at your own risk, and
+> please [open an issue](../../issues) if something looks wrong.
+
 ## Before you start
 
 - You need a runner that loads `.asi` mods, such as Darner or Tequila. See [Does it work with my runner?](#does-it-work-with-my-runner)
