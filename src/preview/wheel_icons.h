@@ -14,8 +14,9 @@
 #include "preview/picture_cover.h"
 
 // Draws the fitted parts over the pictures of the guns on the weapon wheel. What is fitted to a gun
-// that is not in hand is only known from the marks in the inventory, so those are checked against the
-// gun in hand, which is known from the gun itself. UI thread only, apart from seen().
+// that is not in hand is only known from the marks in the inventory. Those are checked against the
+// gun in hand, which is known from the gun itself; where they are wrong, as with a suppressor taken
+// off for a while, the gun keeps what was seen on it. UI thread only, apart from seen().
 class WheelIcons {
  public:
   struct Guns {
@@ -50,7 +51,10 @@ class WheelIcons {
   void compareWithHand(const std::optional<HeldGun>& held, std::span<const CarriedGun> carried,
                        std::uint64_t nowMs);
   // The parts themselves, where the inventory has only the number of a set.
+  std::vector<std::uint32_t> markedOn(const CarriedGun& gun) const;
+  // The same, or what was seen in hand if the marks are known to be wrong.
   std::vector<std::uint32_t> partsOf(const CarriedGun& gun) const;
+  void noteHand(const std::optional<HeldGun>& held, std::uint64_t nowMs);
   void say(const std::string& line);
 
   HudFns fns_;
@@ -68,8 +72,14 @@ class WheelIcons {
   std::array<std::uint64_t, 2> heldId_{};
   const GunArt* heldGun_ = nullptr;
   FittedArt heldArt_;            // from the gun itself
-  std::uint64_t wrongSinceMs_ = 0;  // the marks say something else about it
-  bool trusted_ = true;
+  std::optional<HeldGun> lastHand_;
+  std::optional<CarriedGun> lastMine_;  // the same gun in the inventory
+  std::uint64_t handAgainMs_ = 0, changedMs_ = 0;  // when either of them last changed
+  // Guns with wrong marks: those marks, and what was on the gun.
+  struct Seen {
+    std::vector<std::uint32_t> marked, onGun;
+  };
+  std::map<std::array<std::uint64_t, 2>, Seen> seenInHand_;
   // Sets the art file does not know, as seen on the gun in hand.
   std::map<std::uint32_t, std::vector<std::uint32_t>> learned_;
   std::map<std::string, std::string> said_;  // last line about each kind of gun

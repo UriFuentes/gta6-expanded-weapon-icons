@@ -1,6 +1,7 @@
 #include "preview/paint.h"
 
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -9,6 +10,9 @@
 
 #include "game/addresses.h"
 #include "game/safe_mem.h"
+#ifndef _WIN32
+#include "native/host.h"
+#endif
 
 namespace {
 
@@ -67,8 +71,7 @@ static_assert(sizeof(GameFill) == 0x10 && sizeof(GameStroke) == 0x28 && sizeof(G
 static_assert(offsetof(GamePath, fills) == 0x18 && offsetof(GamePath, strokes) == 0x30 &&
               offsetof(GamePath, commands) == 0x48 && offsetof(GamePath, commandStorage) == 0x68);
 
-void renderShape(void* widget, void* node) {
-  gFns.widgetRender(widget, node);
+void paintShape(void* widget, void* node) {
   const auto* w = static_cast<const std::uint8_t*>(widget);
   std::uint32_t dirty = 0;
   std::memcpy(&dirty, w + widget::kDirty, sizeof dirty);
@@ -86,6 +89,15 @@ void renderShape(void* widget, void* node) {
   std::lock_guard lock(gShapesMutex);
   const auto s = gShapes.find(reinterpret_cast<std::uintptr_t>(widget));
   if (s != gShapes.end()) ++s->second.repaints;
+}
+
+void GAMEAPI renderShape(void* widget, void* node) {
+  gFns.widgetRender(widget, node);
+#ifdef _WIN32
+  paintShape(widget, node);
+#else
+  host::during([&] { paintShape(widget, node); });
+#endif
 }
 
 bool copyTable(Table& to, std::uintptr_t from, std::uintptr_t expectedRender, void* render) {
@@ -133,7 +145,7 @@ void* makeGamePath(const Drawing& d) {
   if (d.bytes.empty() || !readAt(gFns.shapeAllocator, allocator) || !readAt(allocator, vtable) ||
       !readAt(vtable + 0x50, alloc))
     return nullptr;
-  auto* p = static_cast<GamePath*>(reinterpret_cast<void* (*)(std::uintptr_t, std::uint64_t, void*)>(
+  auto* p = static_cast<GamePath*>(reinterpret_cast<void* (GAMEAPI *)(std::uintptr_t, std::uint64_t, void*)>(
       alloc)(allocator, sizeof(GamePath), nullptr));
   if (!p) return nullptr;
   *p = GamePath{};

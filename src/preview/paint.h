@@ -2,16 +2,17 @@
 #include <cstdint>
 
 #include "core/shape_path.h"
+#include "game/call.h"
 
 // Paints a drawing inside a game shape widget. The widget gets its own copy of its class table
 // with the render entry replaced, so no other widget is affected. From Stash Breakdown.
 struct PaintFns {
-  void (*widgetRender)(void* widget, void* node);
-  std::uint8_t (*nodeValid)(void* node);
-  void (*reserveBytes)(void* vec, std::uint64_t capacity);
-  void (*growFills)(void* vec, void* same, std::uint64_t count);
-  void (*growStrokes)(void* vec, void* same, std::uint64_t count);
-  void (*setNodePath)(void* node, void* path);
+  void (GAMEAPI *widgetRender)(void* widget, void* node);
+  std::uint8_t (GAMEAPI *nodeValid)(void* node);
+  void (GAMEAPI *reserveBytes)(void* vec, std::uint64_t capacity);
+  void (GAMEAPI *growFills)(void* vec, void* same, std::uint64_t count);
+  void (GAMEAPI *growStrokes)(void* vec, void* same, std::uint64_t count);
+  void (GAMEAPI *setNodePath)(void* node, void* path);
   std::uintptr_t shapeAllocator = 0;  // address of the allocator pointer
   std::uintptr_t pathVtable = 0;
 };

@@ -10,7 +10,7 @@ paint. Everything is drawn in the style of the game's own icons.
 
 ## Before you start
 
-- You need a runner that loads `.asi` mods, such as Darner or Tequila. See [Does it work with my runner?](#does-it-work-with-my-runner)
+- You need a runner that loads `.asi` mods, such as Darner or Tequila, or a native Linux one. See [Does it work with my runner?](#does-it-work-with-my-runner)
 - You need the Xbox Series X version of the game, build **1.0.2.1**.
 
 On anything else the mod turns itself off and changes nothing.
@@ -78,7 +78,7 @@ There are no settings.
 | Vodka Continued 1.1.5 | Made to work from 0.5.0, both Native and Legacy. Checked against its source code, not tested in the game yet. |
 | Larp More Better 0.9.1 | Made to work from 0.5.0. Checked against its source code, not tested in the game yet. The mod may turn itself off if you switch on `LARP_RECOMP`, which is off normally. |
 | VODKA (the original) | Should work from 0.5.0, the same way as Vodka Continued's Legacy mode. Not tested in the game yet. |
-| PengVIn | No. It runs on Linux and this is a Windows mod. |
+| PengVIn, nativ64 (native Linux) | With the Linux library, see [native/BUILD.md](native/BUILD.md). An earlier build was seen in the game on PengVIn; this one is tested outside the game, for both. |
 
 Only some of the 52 guns and 118 unique guns have been seen in the game. The file with normal icons is
 built from the same code but has not been run in the game itself.

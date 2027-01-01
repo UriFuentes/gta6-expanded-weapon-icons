@@ -1,0 +1,7 @@
+name = "Expanded Weapon Icons"
+version = "0.5.0"
+author = "UriFuentes"
+description = "The gun icons on the HUD and the weapon wheel show the scopes, suppressors, grips and other parts you fitted. Unique guns show their own paint."
+library = "libexpanded_weapon_icons.so"
+enabled = false
+abi = "1.1"

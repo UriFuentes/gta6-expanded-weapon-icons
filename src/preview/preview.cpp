@@ -1,6 +1,8 @@
 #include "preview/preview.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <atomic>
 #include <cstdio>
@@ -16,10 +18,20 @@
 #include "preview/hud_icon.h"
 #include "preview/paint.h"
 #include "preview/wheel_icons.h"
+#ifndef _WIN32
+#include "native/host.h"
+#endif
 
 namespace {
 
-using TickFn = void (*)(void*);
+using TickFn = void (GAMEAPI *)(void*);
+
+#ifdef _WIN32
+template <class F>
+void during(F&& work) { work(); }
+#else
+using host::during, host::GetTickCount64;
+#endif
 
 std::uintptr_t gBase = 0;
 std::atomic<TickFn> gTick{nullptr}, gWheelTick{nullptr};
@@ -36,26 +48,31 @@ void wheelTick(std::uint64_t now) {
   gWheel->tick(now);
 }
 
-void onMinimapTick(void* minimap) {
-  const std::uint64_t now = GetTickCount64();
-  if (now != gLastMs) {  // there can be more than one minimap
+void GAMEAPI onMinimapTick(void* minimap) {
+  during([&] {
+    const std::uint64_t now = GetTickCount64();
+    if (now == gLastMs) return;  // there can be more than one minimap
     if (!gLastMs) logLine("minimap running");
     gLastMs = now;
     gIcon->tick(reinterpret_cast<std::uintptr_t>(minimap), now);
     wheelTick(now);
-  }
+  });
   gTick.load()(minimap);
 }
 
-void onWheelTick(void* wheel) {
-  gWheel->wheelIs(reinterpret_cast<std::uintptr_t>(wheel));
-  wheelTick(GetTickCount64());
+void GAMEAPI onWheelTick(void* wheel) {
+  during([&] {
+    gWheel->wheelIs(reinterpret_cast<std::uintptr_t>(wheel));
+    wheelTick(GetTickCount64());
+  });
   gWheelTick.load()(wheel);
 }
 
 // Every picture of the game that is redrawn comes through here.
-std::uintptr_t onImageRender(void* image, void* a, void* b, void* c) {
-  if (gWheel) gWheel->seen(reinterpret_cast<std::uintptr_t>(image));
+std::uintptr_t GAMEAPI onImageRender(void* image, void* a, void* b, void* c) {
+  during([&] {
+    if (gWheel) gWheel->seen(reinterpret_cast<std::uintptr_t>(image));
+  });
   return renderPicture(gImageRender.load(), image, a, b, c);
 }
 
@@ -82,6 +99,11 @@ template <class F>
 bool takeEntry(const rva::Entry& e, std::atomic<F>& before, F mine, const char* what) {
   const std::uintptr_t at = gBase + e.at;
   std::uintptr_t now = 0;
+#ifndef _WIN32
+  if (!readAt(at, now) || !host::isReadable(now, 16)) return false;
+  before = reinterpret_cast<F>(now);
+  const bool ok = host::replacePointer(at, now, reinterpret_cast<std::uintptr_t>(mine));
+#else
   DWORD old = 0;
   MEMORY_BASIC_INFORMATION m{};
   constexpr DWORD kRun = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE |
@@ -95,6 +117,7 @@ bool takeEntry(const rva::Entry& e, std::atomic<F>& before, F mine, const char* 
   const bool ok = InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(at),
                                                reinterpret_cast<LONG64>(mine), expected) == expected;
   VirtualProtect(reinterpret_cast<void*>(at), sizeof now, old, &old);
+#endif
   if (ok && now != gBase + e.original)
     logLine(std::string("runs before another mod's function for the ") + what);
   return ok;
@@ -119,12 +142,12 @@ bool previewStart(const ImageInfo& image) {
   // Without these only the wheel stays as the game has it.
   bool inventory = true;
   for (const rva::Fn& f : {rva::kPlayerInventory, rva::kChildrenOf}) inventory = usable(f) && inventory;
-  const PaintFns paint{gameFn<void (*)(void*, void*)>(rva::kWidgetRender),
-                       gameFn<std::uint8_t (*)(void*)>(rva::kNodeValid),
-                       gameFn<void (*)(void*, std::uint64_t)>(rva::kReserveBytes),
-                       gameFn<void (*)(void*, void*, std::uint64_t)>(rva::kGrowFills),
-                       gameFn<void (*)(void*, void*, std::uint64_t)>(rva::kGrowStrokes),
-                       gameFn<void (*)(void*, void*)>(rva::kSetNodePath),
+  const PaintFns paint{gameFn<void (GAMEAPI *)(void*, void*)>(rva::kWidgetRender),
+                       gameFn<std::uint8_t (GAMEAPI *)(void*)>(rva::kNodeValid),
+                       gameFn<void (GAMEAPI *)(void*, std::uint64_t)>(rva::kReserveBytes),
+                       gameFn<void (GAMEAPI *)(void*, void*, std::uint64_t)>(rva::kGrowFills),
+                       gameFn<void (GAMEAPI *)(void*, void*, std::uint64_t)>(rva::kGrowStrokes),
+                       gameFn<void (GAMEAPI *)(void*, void*)>(rva::kSetNodePath),
                        gBase + rva::kShapeAllocator,
                        gBase + rva::kPathVtable};
   if (!paintInit(paint, gBase + rva::kShapeVtable, gBase + rva::kShapeRender.rva)) {
@@ -133,25 +156,25 @@ bool previewStart(const ImageInfo& image) {
   }
   GunFns guns{};
   if (inventory) {
-    guns.playerInventory = gameFn<std::uintptr_t (*)()>(rva::kPlayerInventory);
-    guns.childrenOf = gameFn<std::uintptr_t (*)(std::uintptr_t, const std::uint64_t*)>(rva::kChildrenOf);
+    guns.playerInventory = gameFn<std::uintptr_t (GAMEAPI *)()>(rva::kPlayerInventory);
+    guns.childrenOf = gameFn<std::uintptr_t (GAMEAPI *)(std::uintptr_t, const std::uint64_t*)>(rva::kChildrenOf);
   }
-  guns.pedWeapons = gameFn<std::uintptr_t (*)(std::uint32_t)>(rva::kPedWeapons);
-  guns.selected = gameFn<std::uintptr_t (*)(std::uintptr_t, std::uint32_t)>(rva::kSelected);
-  guns.heldObject = gameFn<std::uintptr_t (*)(std::uint32_t, std::uint64_t)>(rva::kHeldObject);
-  guns.weaponOfObject = gameFn<std::uintptr_t (*)(std::uint32_t)>(rva::kWeaponOfObject);
+  guns.pedWeapons = gameFn<std::uintptr_t (GAMEAPI *)(std::uint32_t)>(rva::kPedWeapons);
+  guns.selected = gameFn<std::uintptr_t (GAMEAPI *)(std::uintptr_t, std::uint32_t)>(rva::kSelected);
+  guns.heldObject = gameFn<std::uintptr_t (GAMEAPI *)(std::uint32_t, std::uint64_t)>(rva::kHeldObject);
+  guns.weaponOfObject = gameFn<std::uintptr_t (GAMEAPI *)(std::uint32_t)>(rva::kWeaponOfObject);
   guns.playerPed = gBase + rva::kPlayerPed;
   guns.objectPool = gBase + rva::kObjectPool;
   const auto log = [](const std::string& s) { logLine(s); };
   gGuns.emplace(guns, log);
-  const HudFns hud{gameFn<void* (*)()>(rva::kNewShape),
-                   gameFn<std::uint8_t (*)(void*, void*, std::uint32_t)>(rva::kInsertChild),
-                   gameFn<void (*)(void*, std::uint32_t)>(rva::kMarkDirty),
-                   gameFn<void (*)(void*, std::uint8_t)>(rva::kSetVisible),
-                   gameFn<void (*)(void*)>(rva::kInvalidateLayout),
-                   gameFn<void* (*)(void*, std::uint32_t)>(rva::kHeapEnter),
-                   gameFn<void (*)(std::uintptr_t)>(rva::kHeapLeave),
-                   gameFn<void* (*)(std::uint64_t, std::uint64_t)>(rva::kHeapAlloc),
+  const HudFns hud{gameFn<void* (GAMEAPI *)()>(rva::kNewShape),
+                   gameFn<std::uint8_t (GAMEAPI *)(void*, void*, std::uint32_t)>(rva::kInsertChild),
+                   gameFn<void (GAMEAPI *)(void*, std::uint32_t)>(rva::kMarkDirty),
+                   gameFn<void (GAMEAPI *)(void*, std::uint8_t)>(rva::kSetVisible),
+                   gameFn<void (GAMEAPI *)(void*)>(rva::kInvalidateLayout),
+                   gameFn<void* (GAMEAPI *)(void*, std::uint32_t)>(rva::kHeapEnter),
+                   gameFn<void (GAMEAPI *)(std::uintptr_t)>(rva::kHeapLeave),
+                   gameFn<void* (GAMEAPI *)(std::uint64_t, std::uint64_t)>(rva::kHeapAlloc),
                    &paintAdoptShape,
                    &paintSet,
                    &paintCount,

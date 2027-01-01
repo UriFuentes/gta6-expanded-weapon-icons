@@ -9,7 +9,7 @@
 
 namespace {
 
-constexpr std::uint64_t kFindEveryMs = 100, kLookEveryMs = 150;
+constexpr std::uint64_t kFindEveryMs = 100, kLookEveryMs = 150, kHandEveryMs = 500;
 constexpr std::uint64_t kWrongMs = 1000;  // parts being changed are not the same everywhere at once
 constexpr std::size_t kMaxSlots = 16;
 constexpr int kMaxLines = 300;
@@ -108,6 +108,17 @@ void WheelIcons::findPictures() {
 }
 
 std::vector<std::uint32_t> WheelIcons::partsOf(const CarriedGun& gun) const {
+  const auto s = seenInHand_.find(gun.id);
+  return s != seenInHand_.end() && s->second.marked == gun.parts ? s->second.onGun : markedOn(gun);
+}
+
+void WheelIcons::noteHand(const std::optional<HeldGun>& held, std::uint64_t nowMs) {
+  if (held == lastHand_) return;
+  lastHand_ = held;
+  changedMs_ = nowMs;
+}
+
+std::vector<std::uint32_t> WheelIcons::markedOn(const CarriedGun& gun) const {
   if (gun.parts.size() == 1)
     if (const auto l = learned_.find(gun.parts[0]); l != learned_.end()) return l->second;
   return withoutKits(gun.parts);
@@ -168,17 +179,18 @@ void WheelIcons::compareWithHand(const std::optional<HeldGun>& held,
     if (known != numbers) say(std::string("set ") + hex(mine->parts[0]) + " on the " + gun->name + " is" + listed(numbers));
     known = numbers;
   }
-  if (heldArt_ == fittedArt(*gun, partsOf(*mine))) {
-    if (!trusted_) say("the inventory agrees with the gun in hand again");
-    trusted_ = true;
-    wrongSinceMs_ = 0;
+  if (lastMine_ && lastMine_->id == mine->id && lastMine_->parts != mine->parts) changedMs_ = nowMs;
+  lastMine_ = *mine;
+  if (heldArt_ == fittedArt(*gun, markedOn(*mine))) {
+    if (seenInHand_.erase(mine->id)) say("the inventory agrees with the gun in hand again");
     return;
   }
-  if (!wrongSinceMs_) wrongSinceMs_ = nowMs;
-  if (!trusted_ || nowMs - wrongSinceMs_ < kWrongMs) return;
-  trusted_ = false;
+  if (!mine->id[0] || nowMs - changedMs_ < kWrongMs) return;
+  Seen& seen = seenInHand_[mine->id];
+  if (seen.marked == mine->parts && seen.onGun == numbers) return;
+  seen = {mine->parts, numbers};
   std::string s = std::string("the inventory has other parts on the ") + gun->name +
-                  " than the gun in hand, so no other normal gun is drawn. On it:";
+                  " than the gun in hand, which is believed. On it:";
   for (std::uint32_t n : numbers) s += " " + hex(n);
   s += " | marked:";
   for (std::uint32_t n : mine->parts) s += " " + hex(n);
@@ -192,6 +204,7 @@ void WheelIcons::lookAtGuns(std::uint64_t nowMs) {
     if (s.gun && std::ranges::find(names, s.gun->item) == names.end()) names.push_back(s.gun->item);
   if (names.empty()) return;
   const auto held = guns_.held();
+  noteHand(held, nowMs);
   for (const GunArt& g : allGunArt())
     if (held && g.weapon == held->name && std::ranges::find(names, g.item) == names.end())
       names.push_back(g.item);
@@ -199,14 +212,16 @@ void WheelIcons::lookAtGuns(std::uint64_t nowMs) {
   compareWithHand(held, carried, nowMs);
   for (Slot& s : slots_) {
     if (!s.gun) continue;
-    FittedArt a = artFor(*s.gun, carried);
-    // A unique gun goes by its number, not by the marks on many parts.
-    if (!trusted_ && s.gun != heldGun_ && !a.unique) a = {};
-    s.fitted = std::move(a);
+    s.fitted = wholeArt(*s.gun, artFor(*s.gun, carried));
   }
 }
 
 void WheelIcons::tick(std::uint64_t nowMs) {
+  // The wheel is often up for less time than it takes to be sure about the gun in hand.
+  if (!up_ && nowMs >= handAgainMs_) {
+    handAgainMs_ = nowMs + kHandEveryMs;
+    noteHand(guns_.held(), nowMs);
+  }
   const std::uintptr_t found = seen_.load(std::memory_order_relaxed);
   if (found != wheel_) {
     // The old one may have been freed; it is only touched if it is still in the same tree.

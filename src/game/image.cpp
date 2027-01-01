@@ -1,6 +1,8 @@
 #include "game/image.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -16,6 +18,7 @@ bool readAt(std::span<const std::byte> h, std::size_t off, T& out) {
   return true;
 }
 
+#ifdef _WIN32
 HMODULE thisModule() {
   HMODULE self = nullptr;
   GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
@@ -49,6 +52,8 @@ std::optional<ImageInfo> scanOnce(HMODULE self) {
   }
   return std::nullopt;
 }
+
+#endif
 
 }  // namespace
 
@@ -97,6 +102,7 @@ bool codeMatches(std::span<const std::uint8_t, 16> live, std::span<const std::ui
   return live[load] == 0xE8 || same(load, live.size());
 }
 
+#ifdef _WIN32
 std::optional<ImageInfo> findTitleImage(std::chrono::milliseconds timeout) {
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   const HMODULE self = thisModule();
@@ -106,3 +112,4 @@ std::optional<ImageInfo> findTitleImage(std::chrono::milliseconds timeout) {
     std::this_thread::sleep_for(std::chrono::milliseconds(250));
   }
 }
+#endif
