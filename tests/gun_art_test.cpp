@@ -45,7 +45,7 @@ TEST(GunArt, HasAllGunsAndAddOnParts) {
   }
   EXPECT_EQ(art().size(), 52u);
   EXPECT_EQ(pictures.size(), 52u);
-  EXPECT_EQ(parts, 715u);  // two of the 713 drawings serve two part numbers
+  EXPECT_EQ(parts, 826u);  // as many as the two catalogs list as drawn and not replacing anything
 }
 
 TEST(GunArt, AgreesWithTheGameWhereThatWasSeen) {
@@ -112,6 +112,7 @@ TEST(GunArt, PartsMoveWithWhatCarriesThem) {
   for (const GunArt& g : art())
     for (const PartArt& p : g.parts)
       for (const PartMove& m : p.moves) {
+        if (m.dx == PartMove::kRule) continue;
         const auto carrier = std::ranges::find(g.parts, m.with, &PartArt::part);
         if (carrier == g.parts.end()) {  // one that is not drawn on top: a barrel, say
           EXPECT_TRUE(std::ranges::find(g.fits, m.with, &Fit::part) != g.fits.end() ||
@@ -127,6 +128,31 @@ TEST(GunArt, PartsMoveWithWhatCarriesThem) {
         ++seen;
       }
   EXPECT_GT(seen, 20);
+}
+
+// The long barrel is the only one with a place for it.
+TEST(GunArt, ShowsAPartThatNeedsAnotherOnlyWithThatOne) {
+  const GunArt& hobo = *std::ranges::find_if(art(), [](const GunArt& g) { return std::string_view(g.name) == "Shrewsbury Hobo"; });
+  constexpr std::uint32_t kChoke = 0xA360CDC3, kLongBarrel = 0x9ADAC390;
+  const std::uint32_t alone[]{kChoke}, both[]{kChoke, kLongBarrel};
+  EXPECT_TRUE(fittedArt(hobo, alone).parts.empty());
+  const auto shown = fittedArt(hobo, both).parts;
+  EXPECT_TRUE(std::ranges::any_of(shown, [](const PartArt* p) { return p->part == kChoke; }));
+}
+
+// The modular stock brings a grip along, which makes way for another one.
+TEST(GunArt, HidesTheGripOfAStockBehindAnotherGrip) {
+  art();
+  const GunArt& mediator = *gunWithPicture(0x7391AC4D9546628D);
+  constexpr std::uint32_t kStock = 0x4F6A9BD7, kGrip = 0x34D51C0C;
+  const std::uint32_t stock[]{kStock}, both[]{kStock, kGrip};
+  const auto count = [](const FittedArt& a, std::uint32_t part) {
+    return std::ranges::count(a.parts, part, &PartArt::part);
+  };
+  const auto before = fittedArt(mediator, stock), after = fittedArt(mediator, both);
+  EXPECT_EQ(count(after, kStock), count(before, kStock) - 1);
+  EXPECT_EQ(count(before, kGrip), 0);
+  EXPECT_GE(count(after, kGrip), 1);
 }
 
 TEST(GunArt, WholeGunsCoverEveryPartAndStayWithinLimits) {
@@ -147,7 +173,12 @@ TEST(GunArt, WholeGunsCoverEveryPartAndStayWithinLimits) {
       const std::uint32_t one[]{f.part};
       const FittedArt a = fittedArt(g, one);
       EXPECT_EQ(a.whole, f.replaces);
-      EXPECT_FALSE(a.parts.empty()) << g.name << " " << f.name;
+      const auto drawn = std::ranges::find(g.parts, f.part, &PartArt::part);
+      const bool needsAnother = drawn != g.parts.end() &&
+                                std::ranges::any_of(drawn->moves, [](const PartMove& m) {
+                                  return m.dx == PartMove::kRule && m.dy != 0;
+                                });
+      EXPECT_EQ(a.parts.empty(), needsAnother) << g.name << " " << f.name;
       std::size_t points = 0;
       for (const PartArt* p : a.parts) points += p->points.size() / 2;
       heaviest = std::max(heaviest, points);

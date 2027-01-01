@@ -1,0 +1,584 @@
+{
+"0x01743993": [
+"Stock",
+[
+"w_sr_shrewsbury_01_stock_01"
+]
+],
+"0x02B6274C": [
+"Sight",
+[
+"w_ar_adb_01_sight_r_01"
+]
+],
+"0x04069870": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0x04F63E8D": [
+"accessory",
+[
+"w_at_pi_flashlight_02"
+]
+],
+"0x099C11C0": [
+"sight_front",
+[
+"w_smg_adb_01_rail_01"
+]
+],
+"0x12B69766": [
+"Stock",
+[
+"w_sr_shrewsbury_01_stock_01",
+"w_sr_shrewsbury_01_cheekriser_01"
+]
+],
+"0x16C7752B": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0x1735499B": [
+"underslung",
+[
+"w_at_rail_bottom_01",
+"w_at_angledgrip_01"
+]
+],
+"0x18CFE777": [
+"hguard",
+[
+"w_tr_hillinger_01_handguard_01"
+]
+],
+"0x1AC7C5F2": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0x1C371202": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0x201D98A1": [
+"accessory",
+[
+"w_at_flashlight_torch_02"
+]
+],
+"0x20595BA2": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0x224ADFE6": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0x23E84644": [
+"optic",
+[
+"w_at_optic_holo_02"
+]
+],
+"0x257183AC": [
+"accessory",
+[
+"w_at_flashlight_torch_01"
+]
+],
+"0x2744AC1C": [
+"optic",
+[
+"w_at_pi_optic_holo_02"
+]
+],
+"0x29CE70C1": [
+"Stock",
+[
+"w_sr_fortune_01_stock_01",
+"w_sg_fortune_01_cheekriser_01"
+]
+],
+"0x309CB2A9": [
+"accessory",
+[
+"w_at_flashlight_torch_02"
+]
+],
+"0x3216FF1D": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0x34D51C0C": [
+"pgrip",
+[
+"w_ar_duke_01_pgrip_02"
+]
+],
+"0x37F1FD05": [
+"Stock",
+[
+"w_sg_masonkeen_01_stock_01",
+"w_sg_masonkeen_01_cheekriser_01"
+]
+],
+"0x3968C3FA": [
+"Stock",
+[
+"w_sr_fortune_01_stock_01"
+]
+],
+"0x3A331C01": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0x3CD7654B": [
+"accessory",
+[
+"w_at_flashlight_torch_01"
+]
+],
+"0x403651DC": [
+"accessory",
+[
+"w_at_flashlight_torch_01"
+]
+],
+"0x4324BF12": [
+"accessory",
+[
+"w_at_flashlight_torch_02"
+]
+],
+"0x441BE010": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0x48663C0C": [
+"Stock",
+[
+"w_sg_masonkeen_01_stock_01"
+]
+],
+"0x53F74B88": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0x549A5DD8": [
+"accessory",
+[
+"w_at_pi_flashlight_01"
+]
+],
+"0x5AD9592B": [
+"optic",
+[
+"w_at_pi_optic_dot_01"
+]
+],
+"0x64E96CF1": [
+"accessory",
+[
+"w_at_flashlight_torch_02"
+]
+],
+"0x64F77195": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0x6A573DDB": [
+"MAGAZINE",
+[
+"w_at_ar_mag_01b"
+]
+],
+"0x6A8AF0CD": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0x6C65FC44": [
+"optic",
+[
+"w_at_pi_optic_dot_02"
+]
+],
+"0x6FAE7D22": [
+"optic",
+[
+"w_at_optic_dot_03"
+]
+],
+"0x6FB59127": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0x6FC18602": [
+"sight_front",
+[
+"w_ar_kozlov_01_rearsight_02",
+"w_ar_kozlov_01_sight_f_02"
+]
+],
+"0x7245024F": [
+"optic",
+[
+"w_at_optic_dot_01"
+]
+],
+"0x77D431B1": [
+"accessory",
+[
+"w_at_flashlight_torch_01"
+]
+],
+"0x7AB68482": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0x7CD2468C": [
+"underslung",
+[
+"w_at_angledgrip_01"
+]
+],
+"0x7FDAFDBC": [
+"accessory",
+[
+"w_at_pi_flashlight_01"
+]
+],
+"0x82A128DB": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0x88822019": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0x8A62B7E3": [
+"accessory",
+[
+"w_at_flashlight_torch_01"
+]
+],
+"0x8AA88651": [
+"pgrip",
+[
+"w_sg_fortune_01_pgrip_02"
+]
+],
+"0x8D265C55": [
+"accessory",
+[
+"w_at_flashlight_torch_02"
+]
+],
+"0x8D899919": [
+"accessory",
+[
+"w_at_pi_flashlight_02"
+]
+],
+"0x8DAD100A": [
+"Stock",
+[
+"w_sg_masonkeen_01_stock_01",
+"w_sg_masonkeen_01_cheekriser_01"
+]
+],
+"0x91DFFC24": [
+"accessory",
+[
+"w_at_flashlight_torch_01"
+]
+],
+"0x9308FFA4": [
+"underslung",
+[
+"w_at_angledgrip_01"
+]
+],
+"0x939011A3": [
+"Stock",
+[
+"w_sg_masonkeen_01_stock_01"
+]
+],
+"0x958608F1": [
+"Stock",
+[
+"w_sr_fortune_01_stock_01"
+]
+],
+"0x95E830F0": [
+"underslung",
+[
+"w_at_angledgrip_01"
+]
+],
+"0x9C827970": [
+"Stock",
+[
+"w_sg_fortune_01_stock_01",
+"w_sg_fortune_01_cheekriser_01"
+]
+],
+"0x9FD9A601": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0xA5B75C47": [
+"Stock",
+[
+"w_sg_fortune_01_stock_01"
+]
+],
+"0xA657BDAF": [
+"pgrip",
+[
+"w_sg_fortune_01_pgrip_01"
+]
+],
+"0xA6728ECB": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0xAE90AA08": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0xAF6C4526": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0xB2C3A5F2": [
+"Stock",
+[
+"w_sg_fortune_01_stock_01",
+"w_sg_fortune_01_cheekriser_01"
+]
+],
+"0xB3EB9A47": [
+"pgrip",
+[
+"w_ar_duke_01_pgrip_01"
+]
+],
+"0xB40E6D3C": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0xB4812AE8": [
+"underslung",
+[
+"w_at_angledgrip_01"
+]
+],
+"0xB94FA45A": [
+"underslung",
+[
+"w_at_rail_bottom_01",
+"w_at_angledgrip_01"
+]
+],
+"0xBC8A0EEE": [
+"pgrip",
+[
+"w_pi_girardi_01_pgrip_01"
+]
+],
+"0xBD02787A": [
+"optic",
+[
+"w_at_optic_holo_01"
+]
+],
+"0xBFAF7CC4": [
+"Stock",
+[
+"w_sr_shrewsbury_01_stock_01",
+"w_sr_shrewsbury_01_cheekriser_01"
+]
+],
+"0xC16D5888": [
+"pgrip",
+[
+"w_ar_duke_01_pgrip_01"
+]
+],
+"0xC386DEEC": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0xC3AFC9E7": [
+"carry_handle",
+[
+"w_smg_adb_01_ironsights_f_01"
+]
+],
+"0xC81450E7": [
+"underslung",
+[
+"w_smg_zhangwu_01_fgrip_01"
+]
+],
+"0xCCB5C7C8": [
+"underslung",
+[
+"w_at_rail_bottom_01",
+"w_at_angledgrip_01"
+]
+],
+"0xD00FBB71": [
+"underslung",
+[
+"w_at_vertgrip_02"
+]
+],
+"0xD102823E": [
+"sight_rear",
+[
+"w_at_ironsights_01a"
+]
+],
+"0xD8219BCD": [
+"accessory",
+[
+"w_at_flashlight_torch_02"
+]
+],
+"0xD9C532A7": [
+"Stock",
+[
+"w_sr_fortune_01_stock_01",
+"w_sg_fortune_01_cheekriser_01"
+]
+],
+"0xDC62E722": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0xDCC9B6E9": [
+"muzzle",
+[
+"w_at_suppressor_02"
+]
+],
+"0xDDF4344B": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0xDE06D73F": [
+"underslung",
+[
+"w_at_angledgrip_02"
+]
+],
+"0xDEC7852C": [
+"underslung",
+[
+"w_at_vertgrip_01"
+]
+],
+"0xDEEA4961": [
+"Stock",
+[
+"w_smg_vomfeuer_01_nostock"
+]
+],
+"0xE33D26B3": [
+"sight_rear",
+[
+"w_ar_duke_01_handle_02"
+]
+],
+"0xE3951CCB": [
+"pgrip",
+[
+"w_ar_duke_01_pgrip_02"
+]
+],
+"0xEE48726A": [
+"pgrip",
+[
+"w_pi_girardi_01_pgrip_01"
+]
+],
+"0xF3024398": [
+"optic",
+[
+"w_at_pi_optic_holo_01"
+]
+],
+"0xF3419D2E": [
+"Stock",
+[
+"w_sr_shrewsbury_01_stock_01"
+]
+],
+"0xF3A382F8": [
+"underslung",
+[
+"w_at_angledgrip_01"
+]
+],
+"0xF70AEB6B": [
+"muzzle",
+[
+"w_at_suppressor_01"
+]
+],
+"0xFB6607A7": [
+"Stock",
+[
+"w_sg_fortune_01_stock_01"
+]
+]
+}

@@ -3,8 +3,9 @@ import sys,os,json,struct,time; sys.path.insert(0,os.path.dirname(os.path.abspat
 from shapes import *
 from concurrent.futures import ProcessPoolExecutor
 ART=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RULE=-4096   # times Q it is PartMove::kRule: no move; 0 after it: hidden with that part, 1: shown only with it
 # what lies on what: later ones over earlier ones
-ORDER=['receiver','Frame','Bolt','sear','Stock','Barrel','dustcover','MAGAZINE','magwell','mag_assist','grip','rail_bottom','scopemount','riser','sight_front','sight_rear','muzzle','Under','underbarrel','underslung','foregrip','Flashlight','accessory','optic','optics','sight_optic']
+ORDER=['receiver','Frame','Bolt','sear','Stock','Barrel','dustcover','MAGAZINE','magwell','mag_assist','grip','pgrip','rail_bottom','scopemount','riser','sight_front','sight_rear','muzzle','Under','underbarrel','underslung','foregrip','Flashlight','accessory','optic','optics','sight_optic']
 def guns():
     o=[]
     for r in('all','all_b'):
@@ -53,6 +54,9 @@ def kits():
         for k in (json.loads(l).get('kits') or []) if l.strip() else []:
             v=[num(m['mod']) for m in k['mods']]; assert v and o.setdefault(num(k['catalog_id']),v)==v,k['catalog_id']
     return sorted(o.items())
+def rules(e):
+    """[(part, RULE, 1)]: shown only with one of these (PartMove::kRule)"""
+    return [(num(x),RULE,1) for x in e['needs_one_of']] if e.get('only_with_that') else []
 def name(e): return e['models'][-1].removeprefix('w_').removeprefix('at_')
 def num(m):
     if m.startswith('0x'): return int(m,16)
@@ -85,13 +89,13 @@ if __name__=='__main__':
         shown={num(x) for x in r}|{num(m) for m,e in A.items() if e.get('same_as') in r}   # only what takes the place of something carries parts of a painted gun
         same={m:e['same_as'] for m,e in A.items() if e.get('same_as') in r}
         for m in list(r)+list(same):
-            e=A[same.get(m,m)]; mv=[(num(x),-v[0],v[1]) for x,v in (e.get('moves_with') or {}).items() if x in r]; seen={x for x,_,_ in mv}; mv+=[(x,dx,dy) for x,(dx,dy) in carried.get(num(m),{}).items() if x not in seen and x not in shown]
+            e=A[same.get(m,m)]; mv=[(num(x),-v[0],v[1]) for x,v in (e.get('moves_with') or {}).items() if x in r]; seen={x for x,_,_ in mv}; mv+=rules(e); mv+=[(x,dx,dy) for x,(dx,dy) in carried.get(num(m),{}).items() if x not in seen and x not in shown]
             T['parts'].append(struct.pack('<5I',num(m),s(name(e)),idx[same.get(m,m)],len(T['moves']),len(mv)))
             for x,dx,dy in mv: T['moves'].append(struct.pack('<I2h',x,round(dx*Q),round(dy*Q)))
         fp=len(T['pieces']); ff=len(T['fits']); assert max([p['bit'] for p in pj['pieces']])<32
         for o,p in enumerate(pj['pieces']):
-            i,_=art(p['layers'],p['under'],o); T['pieces'].append(struct.pack('<IiIIII',num(p['part']) if p['part'] else 0,p['bit'],s(name(A[p['part']]) if p['part'] else p['name'].removeprefix('w_').removeprefix('at_')),i,len(T['moves']),len(p['moves'])))
-            for x,(dx,dy) in p['moves'].items(): T['moves'].append(struct.pack('<I2h',num(x),round(dx*Q),round(dy*Q)))
+            i,_=art(p['layers'],p['under'],o); T['pieces'].append(struct.pack('<IiIIII',num(p['part']) if p['part'] else 0,p['bit'],s(name(A[p['part']]) if p['part'] else p['name'].removeprefix('w_').removeprefix('at_')),i,len(T['moves']),len(p['moves'])+len(ru:=rules(A[p['part']]) if p['part'] else [])))
+            for x,dx,dy in [(num(x),*v) for x,v in p['moves'].items()]+ru: T['moves'].append(struct.pack('<I2h',x,round(dx*Q),round(dy*Q)))
         F={f['part']:f for f in pj['fits']}
         for m,to in [(m,m) for m in F]+[(m,e['same_as']) for m,e in A.items() if e.get('same_as') in F]: f=F[to]; T['fits'].append(struct.pack('<5I',num(m),num(to),s(name(A[m])),f['removes'],int(f['replaces'])))
         w=g['wheel_from_R']; T['guns'].append(struct.pack('<2Q9I4fI',int(g['icon_hud'],16),int(g['icon_wheel'],16),int(g['weapon_hash'],16),num(g['spec']),s(g['name']),first,len(T['parts'])-first,fp,len(T['pieces'])-fp,ff,len(T['fits'])-ff,w['r'],w['ox'],w['oy'],Image.open(f"{tex}/{g['icon_wheel']}_m0.png").width,0)); J.append(dict(folder=d,spec=g['spec'],icon=g['icon_hud'],parts=js))

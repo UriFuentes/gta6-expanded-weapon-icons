@@ -3,6 +3,7 @@ singles: every swap against its approved picture. kits: real loadouts against th
 import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from check import *
 import subprocess,pickle,glob
+from pack import num
 def mine(layers,icon=None):
     m=np.empty((SZ[1],SZ[0],3),np.float32); m[:]=BG
     if icon: put(m,load(icon),PX,PY)   # no swap: the game's picture stays under the drawing
@@ -17,7 +18,7 @@ def kit(a):
     for _ in range(6): f|=np.roll(f,1,0)|np.roll(f,-1,0)|np.roll(f,1,1)|np.roll(f,-1,1)
     miss=float((A&~own).sum()); extra=float((own&~f).sum()); w=np.repeat(pic[...,None],3,2)+BG*(1-c[...,None]); return miss+extra,miss,extra,g['spec'],t,both(w,m),T[4]
 def draw_all(exe,out,C):
-    open(out+'/in2.txt','w').write(''.join(i+' '+' '.join(x[2:] for x in p)+'\n' for i,p in C)); subprocess.run([exe,'--gtest_also_run_disabled_tests','--gtest_filter=GunArt.DISABLED_Dump'],env={**os.environ,'WP_DUMP_IN':out+'/in2.txt','WP_DUMP_OUT':out+'/out2.txt'},check=True,stdout=subprocess.DEVNULL); D=[]
+    open(out+'/in2.txt','w').write(''.join(i+' '+' '.join('%08X'%num(x) for x in p)+'\n' for i,p in C)); subprocess.run([exe,'--gtest_also_run_disabled_tests','--gtest_filter=GunArt.DISABLED_Dump'],env={**os.environ,'WP_DUMP_IN':out+'/in2.txt','WP_DUMP_OUT':out+'/out2.txt'},check=True,stdout=subprocess.DEVNULL); D=[]
     for l in open(out+'/out2.txt'):
         k,*v=l.split()
         if k=='G': D.append((v[-1]=='1',[])); continue

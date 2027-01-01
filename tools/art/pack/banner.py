@@ -13,7 +13,7 @@ G=[('autorifle_assault_default','Nightmare KZ-59',270,155,430,225),('sniper_serv
    ('UNIQUE','Neon Sunset Type 9',250,420,340,240),('revolver_heavy_default','Kingfishers Akulus',1690,400,240,210),
    ('smg_compact_short','Scrapper VF5C',250,690,330,225),('UNIQUE','Star Spangled 556',1680,675,420,215),
    ('autorifle_special_default','La Polilla Negra VF-G1',265,930,420,215),('sniper_hunter_adv','Gun Nut SMS-01',765,955,480,200),('pistol_service_default',"Raul's 1922",1215,940,240,190),('heavy_gpmg_default','Mercenary LMG 6',1660,940,450,215)]
-NOT_YET={'0x04069870','0x8AA88651','0xDEEA4961','0x95E830F0'}   # parts of these loadouts that the published 0.5.0 does not draw; empty this once a release does
+NOT_YET=set()   # parts of these loadouts that the newest release does not draw
 def raster(L,k,ss=4):
     """layers of closed paths, each layer one colour; later layers on top"""
     P=np.concatenate([np.asarray(r) for _,R in L for r in R]); a=P.min(0); w,h=(np.ceil((P.max(0)-a)*k).astype(int)+4); im=Image.new('RGBA',(w*ss,h*ss))

@@ -208,6 +208,18 @@ const Fit* fitOf(const GunArt& gun, std::uint32_t part) {
   return f == gun.fits.end() ? nullptr : &*f;
 }
 
+// Whether the rules among its moves let a part show with these fitted.
+bool showsWith(const PartArt& p, std::span<const std::uint32_t> fitted) {
+  bool needs = false, met = false;
+  for (const PartMove& m : p.moves) {
+    if (m.dx != PartMove::kRule) continue;
+    const bool there = has(fitted, m.with);
+    if (m.dy == 0 && there) return false;
+    if (m.dy != 0) needs = true, met |= there;
+  }
+  return !needs || met;
+}
+
 // The gun in its own paint with what was added to it, if that still shows it as it is.
 bool inItsPaint(const PaintedGun& u, std::span<const std::uint32_t> fitted,
                 std::vector<const PartArt*>& out) {
@@ -222,7 +234,7 @@ bool inItsPaint(const PaintedGun& u, std::span<const std::uint32_t> fitted,
     if (!f) continue;
     const auto p = std::ranges::find(gun.parts, n, &PartArt::part);
     if (f->replaces || p == gun.parts.end()) return false;
-    if (std::ranges::find(out, &*p) == out.end()) out.push_back(&*p);
+    if (showsWith(*p, fitted) && std::ranges::find(out, &*p) == out.end()) out.push_back(&*p);
   }
   return true;
 }
@@ -252,7 +264,8 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
   if (!o.whole) {
     for (std::uint32_t n : fitted) {
       const auto p = std::ranges::find(gun.parts, n, &PartArt::part);
-      if (p != gun.parts.end() && std::ranges::find(o.parts, &*p) == o.parts.end())
+      if (p != gun.parts.end() && showsWith(*p, fitted) &&
+          std::ranges::find(o.parts, &*p) == o.parts.end())
         o.parts.push_back(&*p);
     }
     return o;
@@ -261,7 +274,7 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
     const PartArt& p = gun.pieces[i];
     const bool on = gun.plain[i] >= 0 ? !(removed >> gun.plain[i] & 1)
                                       : std::ranges::find(as, p.part) != as.end();
-    if (on) o.parts.push_back(&p);
+    if (on && showsWith(p, fitted)) o.parts.push_back(&p);
   }
   return o;
 }
@@ -277,8 +290,9 @@ Drawing drawParts(std::span<const PartArt* const> parts, const Placing& at,
   const auto draw = [&](const PartArt& a, bool rim) {
     int dx = 0, dy = 0;
     for (const PartMove& m : a.moves)
-      if (has(unseen, m.with) ||
-          std::ranges::find(sorted, m.with, &PartArt::part) != sorted.end())
+      if (m.dx != PartMove::kRule &&
+          (has(unseen, m.with) ||
+           std::ranges::find(sorted, m.with, &PartArt::part) != sorted.end()))
         dx += m.dx, dy += m.dy;
     std::size_t point = 0, ring = 0, layer = 0;
     for (const ArtLayer& l : a.layers) {

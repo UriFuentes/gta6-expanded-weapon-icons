@@ -20,7 +20,7 @@ constexpr std::uint64_t kDuke = 0x8539528545AF0273, kMediator = 0x7391AC4D954662
 constexpr std::uint32_t kRifleGun = 0x90B5D44C, kPistolBarrel = 0x0D9EE64F, kFixedStock = 0x0ACBC3F4,
                         kRail = 0x390B62C5, kScope = 0xC46E2FAE, kMagpull = 0x950A6270;
 constexpr std::uint32_t kDukeGun = 0x62FDA717, kLong = 0x68553697, kShort = 0x91F589DF;
-constexpr std::uint32_t kFrame = 0x9BA8CBFE, kSight = 0x79C256CF, kSlide = 0xD2E336FE;
+constexpr std::uint32_t kFrame = 0x9BA8CBFE, kSight = 0x79C256CF, kTrigger = 0xF1EEF8F5;
 
 struct World : FakeUi {
   std::optional<HeldGun> held;
@@ -53,7 +53,7 @@ class HudIconTest : public ::testing::Test {
     add(world.control, world.panel);
     add(world.panel, world.picture);
     put(world.picture, widget::kPicture, kDuke);
-    world.held = gun(kDukeGun, {kSlide, kLong});
+    world.held = gun(kDukeGun, {kTrigger, kLong});
   }
   void run(int ms = 200) { for (int i = 0; i < ms; i += 16) icon.tick(world.minimap, now += 16); }
   std::uintptr_t shape() const { return widgets::childNamed(world.panel, 0x57505601); }
@@ -82,13 +82,13 @@ TEST_F(HudIconTest, DrawsTheFittedMuzzleOverThePicture) {
 }
 
 TEST_F(HudIconTest, AddsNothingWithoutAPartItKnows) {
-  world.held = gun(kDukeGun, {kSlide});
+  world.held = gun(kDukeGun, {kTrigger});
   run();
   EXPECT_EQ(world.made, 0);
 }
 
 TEST_F(HudIconTest, DrawsAllFittedPartsTogether) {
-  world.held = gun(kDukeGun, {kSight, kSlide, kLong, kFrame});
+  world.held = gun(kDukeGun, {kSight, kTrigger, kLong, kFrame});
   run();
   const PartArt* parts[]{&partOf(kDuke, kFrame), &partOf(kDuke, kLong), &partOf(kDuke, kSight)};
   EXPECT_EQ(world.drawing, drawParts(parts, 0.75f));
@@ -216,11 +216,11 @@ TEST_F(HudIconTest, HidesAtOnceWhenThePictureChanges) {
 
 TEST_F(HudIconTest, FollowsThePartThatIsFitted) {
   run();
-  world.held = gun(kDukeGun, {kSlide, kShort});
+  world.held = gun(kDukeGun, {kTrigger, kShort});
   run();
   EXPECT_EQ(world.drawing, draw(partOf(kDuke, kShort), 0.75f));
   EXPECT_TRUE(shown());
-  world.held = gun(kDukeGun, {kSlide});
+  world.held = gun(kDukeGun, {kTrigger});
   run();
   EXPECT_FALSE(shown());
   EXPECT_EQ(world.made, 1);
@@ -297,7 +297,7 @@ TEST_F(HudIconTest, SaysInTheLogWhatItDoes) {
 TEST_F(HudIconTest, DISABLED_Timing) {
   using Clock = std::chrono::steady_clock;
   const auto us = [](Clock::duration d) { return std::chrono::duration<double, std::micro>(d).count(); };
-  world.held = gun(kDukeGun, {kSight, kSlide, kLong, kFrame});
+  world.held = gun(kDukeGun, {kSight, kTrigger, kLong, kFrame});
   run();
   constexpr int kFrames = 200000;
   auto t = Clock::now();
