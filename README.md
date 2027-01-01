@@ -4,7 +4,7 @@ The gun icon at the top right of the HUD and the guns on the weapon wheel show t
 actually fitted: scopes, suppressors, grips, stocks, barrels, magazines. Unique guns show their own
 paint. Everything is drawn in the style of the game's own icons.
 
-![Guns with their fitted parts](docs/preview.png)
+![Expanded Weapon Icons: ten guns with their fitted parts and two unique guns in their own paint](docs/preview.png)
 
 *Drawn by the mod's own code, outside the game.*
 
