@@ -10,7 +10,7 @@ mkdir -p "$out"
 flags=(-std=c++20 -O2 -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -Wall -Wextra -U_FORTIFY_SOURCE
        -I"$root" -I"$root/src" "-ffile-prefix-map=$root/=")
 "$cxx" --version | grep -q clang || flags+=(-fno-gnu-unique)
-sources=(src/core/shape_path.cpp src/game/{widgets,image,guns}.cpp
+sources=(src/core/shape_path.cpp src/core/clip.cpp src/game/{widgets,image,guns}.cpp
          src/preview/{gun_art,hidden_pictures,paint,picture_cover,hud_icon,wheel_icons,preview}.cpp
          native/{host,entry_pengvin,entry_vise,memory_guard,find_image,art_data}.cpp)
 objs=(); pids=()

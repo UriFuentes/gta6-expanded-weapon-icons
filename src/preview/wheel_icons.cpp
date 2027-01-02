@@ -36,6 +36,7 @@ std::string wordsFor(const FittedArt& a) {
   std::string s = a.unique ? std::string(a.unique->art.name) + ", " : "";
   return s + (a.painted         ? "its own paint"
               : a.parts.empty() ? "nothing to draw"
+              : a.wrap.wrap ? "whole gun, wrap " + std::string(a.wrap.wrap->name)
               : a.paint != GunPaint{} ? "whole gun, painted"
               : a.whole         ? "whole gun"
                                 : std::to_string(a.parts.size()) + " on top");

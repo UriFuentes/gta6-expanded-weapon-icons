@@ -1,10 +1,10 @@
 """zone_maps.py long|short OUT [spec...]: which paint area (0..7) every pixel of every piece belongs to, 4x in R space -> OUT/<spec>.npz
-The areas of the sections of the models come from source/paint/zones.json; the pieces are those of sprite.py."""
+The areas of the sections of the models come from source/paint/zones.json; the pieces are those of sprite.py. With ZONES=wrap_zones: 2 where a wrap goes, 1 elsewhere."""
 import sys,os,time
 FAM,OUT=sys.argv[1:3] if len(sys.argv)>2 else ('long','.'); HERE=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,HERE+'/../source/'+FAM+'/w')
 import art; from art import *
 CAT={'long':'all_b','short':'all'}[FAM]; ROOT=HERE.replace('\\','/')+'/../'; ART=ROOT+CAT+'/'; FULL=(0,0,CW,CH)
-ZONES=json.load(open(ROOT+'source/paint/zones.json')); NOW={}
+ZONES=json.load(open(ROOT+'source/paint/'+os.environ.get('ZONES','zones')+'.json')); NOW={}
 def sections(n):
     """the section number of every vertex, one array per part of the model"""
     import mesh; j,b=mesh.load(art.MD+n+'.glb') if hasattr(art,'MD') else mesh.load(ROOT+'source/all/models/'+n+'.glb'); o=[]; seen=[]

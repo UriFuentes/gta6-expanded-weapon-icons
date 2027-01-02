@@ -14,6 +14,7 @@ include(cmake/deps.cmake)
 
 add_library(wp_mod STATIC
   src/core/shape_path.cpp
+  src/core/clip.cpp
   src/game/widgets.cpp
   src/preview/art_data.cpp
   src/preview/gun_art.cpp
@@ -54,7 +55,7 @@ set_target_properties(ExpandedWeaponIconsPlain PROPERTIES SUFFIX ".asi" PREFIX "
   ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/normal-icons)
 
 enable_testing()
-add_executable(wp_tests tests/addresses_test.cpp tests/entry_check_test.cpp tests/image_test.cpp
+add_executable(wp_tests tests/addresses_test.cpp tests/clip_test.cpp tests/entry_check_test.cpp tests/image_test.cpp
   tests/guns_test.cpp tests/ui_scan_test.cpp tests/gun_art_test.cpp tests/paint_test.cpp
   tests/hud_icon_test.cpp tests/wheel_icons_test.cpp tests/hidden_pictures_test.cpp src/preview/art.rc)
 target_link_libraries(wp_tests PRIVATE wp_mod GTest::gtest_main)

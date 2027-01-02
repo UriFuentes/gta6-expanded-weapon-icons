@@ -21,7 +21,7 @@ s = re.sub(r'TEST\(Image, FindTitleImageReturnsNothingOnHost\) \{.*?\n\}\n', '',
 s = re.sub(r'(?:namespace \{\s*)?(?://[^\n]*\n)*struct Region.*', '', s, flags=re.S)
 open(sys.argv[1], 'w').write(s)
 P
-common=(src/core/shape_path.cpp src/game/{widgets,image,guns}.cpp src/preview/{gun_art,hidden_pictures,paint,picture_cover,hud_icon,wheel_icons}.cpp native/{host,memory_guard,art_data}.cpp native/tests/main.cpp)
+common=(src/core/shape_path.cpp src/core/clip.cpp src/game/{widgets,image,guns}.cpp src/preview/{gun_art,hidden_pictures,paint,picture_cover,hud_icon,wheel_icons}.cpp native/{host,memory_guard,art_data}.cpp native/tests/main.cpp)
 logic=("$out"/t/{addresses,entry_check,image,guns,gun_art,hud_icon,wheel_icons,hidden_pictures}_test.cpp)
 flags=(-std=c++20 -O1 -fno-pie -w -I. -Isrc -Inative/tests/shim -I"$out/t" '-DWP_ART_FILE="src/preview/gun_art.bin"' '-DWP_PLAIN_ART="src/preview/gun_art_plain.bin"')
 read -r -a san <<< "${SAN:-}"

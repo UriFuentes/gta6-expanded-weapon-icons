@@ -1,4 +1,4 @@
-"""pack.py OUTDIR TEXDIR PIECESDIR (from paintable.py): all add-on parts (done, not a replacement) of both catalogs, every gun in pieces (pieces.py) and the painted guns (flat.py) -> gun_art.bin, gun_art_plain.bin (the same without the painted guns), art.json (for checks)"""
+"""pack.py OUTDIR TEXDIR PIECESDIR (from wrapped.py) WRAPS.json (from wraps.py): all add-on parts (done, not a replacement) of both catalogs, every gun in pieces (pieces.py) and the painted guns (flat.py) -> gun_art.bin, gun_art_plain.bin (the same without the painted guns), art.json (for checks)"""
 import sys,os,json,struct,time; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from shapes import *
 from concurrent.futures import ProcessPoolExecutor
@@ -61,6 +61,9 @@ def paints():
         if v['wrap']: o.append((int(k,16),0,8,v['name'])); continue
         (a,t,rgb,_),=v['paint']; o.append((int(k,16),rgb,a+(256 if t=='mat' else 0),v['name']))
     return sorted(o)
+def tile(g):
+    """how many pixels of the HUD picture a wrap of the usual size takes to repeat: 125 mm on handguns and 157 mm on long guns, measured on photos of the ES9 and the Mediator"""
+    return g['fit']['scale']*(125 if g['spec'].startswith(('weaponspec_pistol','weaponspec_revolver','0x')) else 157)
 def rules(e):
     """[(part, RULE, 1)]: shown only with one of these (PartMove::kRule)"""
     return [(num(x),RULE,1) for x in e['needs_one_of']] if e.get('only_with_that') else []
@@ -71,7 +74,7 @@ def num(m):
     for c in m.lower().encode(): h=(h+c)&0xffffffff; h=(h+(h<<10))&0xffffffff; h^=h>>6
     h=(h+(h<<3))&0xffffffff; h^=h>>11; return (h+(h<<15))&0xffffffff
 if __name__=='__main__':
-    out,tex,pcs=sys.argv[1:4]; os.makedirs(out,exist_ok=True); t0=time.time(); G=guns()
+    out,tex,pcs,wrp=sys.argv[1:5]; os.makedirs(out,exist_ok=True); t0=time.time(); G=guns()
     with ProcessPoolExecutor(6,initializer=low) as ex: R=list(ex.map(job,[(d,g,tex) for d,g in G]))
     T=dict(guns=[],parts=[],pieces=[],fits=[],arts=[],moves=[],layers=[],rings=[],points=[]); text=bytearray(); names={}; J=[]
     def s(t):
@@ -85,6 +88,9 @@ if __name__=='__main__':
             T['layers'].append(struct.pack('<IH2B',c,len(x),*(a or (0,64))))
             for p in x: T['rings'].append(struct.pack('<H',len(p))); T['points'].append(struct.pack(f'<{2*len(p)}h',*[v for q in p for v in q])); np_+=2*len(p)
         return len(T['arts'])-1,pt
+    W={}   # the wraps come first, their points are in 1/4096 of the tile
+    for k,v in json.load(open(wrp)).items(): W[int(k,16)]=(v['per'],art(v['layers'],0,0)[0])
+    T['wraps']=[struct.pack('<IfI',k,*W[k]) for k in sorted(W)]; T['places']=[]
     for (d,g),r in zip(G,R):
         A={e['mod']:e for e in g['mods']}; idx={}; first=len(T['parts']); js=[]
         for m,(L,u) in r.items():
@@ -101,15 +107,15 @@ if __name__=='__main__':
             for x,dx,dy in mv: T['moves'].append(struct.pack('<I2h',x,round(dx*Q),round(dy*Q)))
         fp=len(T['pieces']); ff=len(T['fits']); assert max([p['bit'] for p in pj['pieces']])<32
         for o,p in enumerate(pj['pieces']):
-            i,_=art(p['layers'],p['under'],o); T['pieces'].append(struct.pack('<IiIIII',num(p['part']) if p['part'] else 0,p['bit'],s(name(A[p['part']]) if p['part'] else p['name'].removeprefix('w_').removeprefix('at_')),i,len(T['moves']),len(p['moves'])+len(ru:=rules(A[p['part']]) if p['part'] else [])))
+            i,_=art(p['layers'],p['under'],o); w=p.get('wrap'); T['places'].append(struct.pack('<i2h',*((art(w['layers'],0,0)[0],*(round(v*Q) for v in w['at'])) if w else (-1,0,0)))); T['pieces'].append(struct.pack('<IiIIII',num(p['part']) if p['part'] else 0,p['bit'],s(name(A[p['part']]) if p['part'] else p['name'].removeprefix('w_').removeprefix('at_')),i,len(T['moves']),len(p['moves'])+len(ru:=rules(A[p['part']]) if p['part'] else [])))
             for x,dx,dy in [(num(x),*v) for x,v in p['moves'].items()]+ru: T['moves'].append(struct.pack('<I2h',x,round(dx*Q),round(dy*Q)))
         F={f['part']:f for f in pj['fits']}
         for m,to in [(m,m) for m in F]+[(m,e['same_as']) for m,e in A.items() if e.get('same_as') in F]: f=F[to]; T['fits'].append(struct.pack('<5I',num(m),num(to),s(name(A[m])),f['removes'],int(f['replaces'])))
-        w=g['wheel_from_R']; T['guns'].append(struct.pack('<2Q9I4fI',int(g['icon_hud'],16),int(g['icon_wheel'],16),int(g['weapon_hash'],16),num(g['spec']),s(g['name']),first,len(T['parts'])-first,fp,len(T['pieces'])-fp,ff,len(T['fits'])-ff,w['r'],w['ox'],w['oy'],Image.open(f"{tex}/{g['icon_wheel']}_m0.png").width,0)); J.append(dict(folder=d,spec=g['spec'],icon=g['icon_hud'],parts=js))
+        w=g['wheel_from_R']; T['guns'].append(struct.pack('<2Q9I5f',int(g['icon_hud'],16),int(g['icon_wheel'],16),int(g['weapon_hash'],16),num(g['spec']),s(g['name']),first,len(T['parts'])-first,fp,len(T['pieces'])-fp,ff,len(T['fits'])-ff,w['r'],w['ox'],w['oy'],Image.open(f"{tex}/{g['icon_wheel']}_m0.png").width,tile(g))); J.append(dict(folder=d,spec=g['spec'],icon=g['icon_hud'],parts=js))
     K=('guns','parts','pieces','fits','skins','arts','moves','layers','numbers','rings')
     def write(file):
         t=bytes(text)+b'\0'*(len(text)%2); rg=T['rings']+[b'\0\0']*(len(T['rings'])%2); q={**T,'rings':rg}; cnt=[len(q[k]) for k in K]+[np_,len(t)]
-        data=b'WPA6'+struct.pack('<15I',len(T['kits']),*cnt,len(T['paints']),0)+b''.join(b''.join(q[k]) for k in K[:5]+('kits','paints')+K[5:]+('points',))+t; open(out+'/'+file,'wb').write(data); print(file,dict(zip(K+('values','text'),cnt)),len(data)/1e6,'MB')
+        data=b'WPA7'+struct.pack('<15I',len(T['kits']),*cnt,len(T['paints']),len(T['wraps']))+b''.join(b''.join(q[k]) for k in K[:5]+('kits','paints','wraps','places')+K[5:]+('points',))+t; open(out+'/'+file,'wb').write(data); print(file,dict(zip(K+('values','text'),cnt)),len(data)/1e6,'MB')
     def numbers(v):
         f=len(T['numbers']); T['numbers']+=[struct.pack('<I',x) for x in v]; return f,len(v)
     T['skins']=[]; T['numbers']=[]; T['kits']=[struct.pack('<3I',k,*numbers(v)) for k,v in kits()]; T['paints']=[struct.pack('<4I',*q[:3],s(q[3])) for q in paints()]; write('gun_art_plain.bin')

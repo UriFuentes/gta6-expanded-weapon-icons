@@ -152,6 +152,8 @@ because they are made from the game's models and icons. The build needs both fil
 | `pieces.py` | Turns the pieces into flat shapes |
 | `missing_parts.py`, `merge_missing.py` | Find the model of each part the lists leave out, and add the new drawings to the rest |
 | `skin.py`, `small.py`, `flat.py` | Cut the unique guns out of pictures of them and turn them into flat shapes |
+| `zone_maps.py`, `paintable.py` | Find where each paint of the game goes and split the pieces there |
+| `wraps.py`, `wrapped.py` | Turn the patterns of the wraps into flat shapes, and find where a wrap goes on each piece |
 | `pack.py` | Writes `gun_art.bin`, and `gun_art_plain.bin` without the unique guns |
 | `check.py`, `whole.py`, `truth.py` | Compare the result with the approved art and with real loadouts in 3D |
 | `wheel.py` | Draws every gun as on the weapon wheel, beside the game's own pictures |

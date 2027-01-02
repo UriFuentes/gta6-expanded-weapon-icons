@@ -1,6 +1,8 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include <gtest/gtest.h>
 
+#include <array>
+#include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <set>
@@ -572,11 +574,85 @@ TEST(GunPaint, ColourGoesOverTheFinish) {
   EXPECT_EQ(fittedArt(duke, finish).paint[2], 0xFF373E4F);
 }
 
-TEST(GunPaint, AWrappedGunStaysAsItWas) {
+TEST(GunPaint, AWrapGoesOverThePaint) {
   art();
-  const std::uint32_t with[]{kExtraDark, kWrap, 0x68553697}, without[]{0x68553697};
   const GunArt& duke = *gunWithPicture(kDuke);
-  EXPECT_EQ(fittedArt(duke, with), fittedArt(duke, without));
+  const std::uint32_t with[]{kExtraDark, kWrap}, without[]{kExtraDark}, only[]{kWrap};
+  const FittedArt a = fittedArt(duke, with), b = fittedArt(duke, without), c = fittedArt(duke, only);
+  ASSERT_NE(a.wrap.wrap, nullptr);
+  EXPECT_EQ(a.wrap.wrap->number, kWrap);
+  EXPECT_FLOAT_EQ(a.wrap.tile, duke.tile / a.wrap.wrap->per);
+  EXPECT_TRUE(a.whole && !a.painted);
+  EXPECT_EQ(a.paint, b.paint);
+  EXPECT_EQ(a.parts, b.parts);
+  EXPECT_NE(a, b);
+  EXPECT_TRUE(c.whole);
+  EXPECT_EQ(c.paint, GunPaint{});
+  const std::uint32_t base = a.wrap.wrap->layers[0].argb;
+  EXPECT_TRUE(uses(drawFitted(a, 1), base));
+  EXPECT_TRUE(uses(drawOnWheel(duke, a, 1), base));
+  EXPECT_TRUE(uses(drawInBox(duke, a, 300, 164), base));
+  EXPECT_FALSE(uses(drawFitted(b, 1), base));
+}
+
+// The guns of which no standard part takes a wrap in the game, and every wrap once on a gun.
+TEST(GunPaint, EveryWrapOnEveryGunThatTakesOne) {
+  art();
+  ASSERT_EQ(allWraps().size(), 129u);
+  std::size_t without = 0, i = 0, most = 0;
+  for (const GunArt& g : art()) {
+    bool any = false;
+    for (int n = 0; n < 5; ++n, ++i) {
+      const Wrap& w = allWraps()[i % allWraps().size()];
+      const FittedArt a = fittedArt(g, std::span(&w.number, 1));
+      if (!a.wrap.wrap) continue;
+      any = true;
+      const Drawing d = drawFitted(a, 1);
+      most = std::max(most, d.bytes.size());
+      EXPECT_LE(d.fills.size(), 62u) << g.name << " " << w.name;
+      // Nothing of it lies beyond the gun as it is without.
+      const auto box = [](const Drawing& q) {
+        std::array<float, 4> b{1e9f, 1e9f, -1e9f, -1e9f};
+        for (const ReadPath& r : readDrawing(q))
+          for (const ReadCommand& c : r.commands)
+            b = {std::min(b[0], c.v[0]), std::min(b[1], c.v[1]), std::max(b[2], c.v[0]), std::max(b[3], c.v[1])};
+        return b;
+      };
+      const auto with = box(d), plain = box(drawFitted(wholeArt(g, [&] { FittedArt q = a; q.wrap = {}; return q; }()), 1));
+      for (int k = 0; k < 4; ++k) EXPECT_NEAR(with[k], plain[k], 0.6f) << g.name << " " << w.name;
+    }
+    without += !any;
+  }
+  EXPECT_EQ(without, 9u);
+  EXPECT_LT(most, 2'000'000u);
+  RecordProperty("most", static_cast<int>(most));
+}
+
+// How heavy the drawings are, next to those of the unique guns.
+TEST(GunPaint, DISABLED_WrapCost) {
+  art();
+  const auto look = [](const char* what, const std::vector<std::pair<const GunArt*, FittedArt>>& all) {
+    std::size_t bytes = 0, most = 0;
+    double ms = 0, slowest = 0;
+    for (const auto& [g, a] : all) {
+      const auto from = std::chrono::steady_clock::now();
+      const Drawing d = drawFitted(a, 1);
+      const double t = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+      bytes += d.bytes.size(), most = std::max(most, d.bytes.size()), ms += t, slowest = std::max(slowest, t);
+    }
+    std::printf("%s: %zu, mean %zu KB %.2f ms, most %zu KB %.2f ms\n", what, all.size(), bytes / all.size() / 1024,
+                ms / all.size(), most / 1024, slowest);
+  };
+  std::vector<std::pair<const GunArt*, FittedArt>> unique, plain, wrapped;
+  for (const PaintedGun& u : allPaintedGuns()) unique.emplace_back(u.gun, fittedArt(*u.gun, u.kit));
+  for (const GunArt& g : art())
+    for (const Wrap& w : allWraps()) {
+      FittedArt a = fittedArt(g, std::span(&w.number, 1));
+      if (!a.wrap.wrap) break;
+      wrapped.emplace_back(&g, a);
+      if (&w == &allWraps()[0]) a.wrap = {}, plain.emplace_back(&g, a);
+    }
+  look("unique", unique), look("whole", plain), look("wrapped", wrapped);
 }
 
 // Wooden and polymer versions of a part take the paint of what they are made of.

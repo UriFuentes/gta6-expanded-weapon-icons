@@ -33,6 +33,24 @@ struct PartMove {
   std::uint32_t with;
   std::int16_t dx, dy;
 };
+// A wrap of the game's shop: a pattern that repeats in both directions. Its points are in 4096ths of
+// the tile. The first layer is the whole tile, without a colour if the gun shows through the wrap.
+struct Wrap {
+  std::uint32_t number;  // the game's for it
+  const char* name;
+  float per;  // how many times it repeats where the usual one does once
+  std::span<const ArtLayer> layers;
+  std::span<const std::uint16_t> rings;
+  std::span<const std::int16_t> points;
+};
+// Where a wrap goes on a piece of a gun, in eighths of a pixel like the piece. The first layer is the
+// place itself, the others are see-through and give the wrap the shading of the piece.
+struct WrapPlace {
+  float x, y;  // the middle of the part, from where the pattern is laid out
+  std::span<const ArtLayer> layers;
+  std::span<const std::uint16_t> rings;
+  std::span<const std::int16_t> points;
+};
 // A part drawn onto the game's picture of a gun, in eighths of a pixel of that picture. It may
 // reach past the picture's edges.
 struct PartArt {
@@ -44,6 +62,7 @@ struct PartArt {
   std::span<const std::uint16_t> rings;  // points in each
   std::span<const std::int16_t> points;  // x, y
   std::span<const PartMove> moves;
+  const WrapPlace* wrap = nullptr;  // null where none goes
 };
 // What fitting a part does to the pieces of the gun.
 struct Fit {
@@ -83,6 +102,7 @@ struct GunArt {
   std::span<const PartArt> pieces;
   std::span<const std::int32_t> plain;
   std::span<const Fit> fits;
+  float tile;  // pixels of the HUD picture that the usual wrap takes to repeat
   // Every HUD picture of a gun is this large.
   static constexpr float width = 512, height = 128;
 };
@@ -104,18 +124,25 @@ struct Kit {
 };
 std::span<const Kit> allKits();
 std::span<const Paint> allPaints();
+std::span<const Wrap> allWraps();
 // The same parts, with those of a set in place of its number.
 std::vector<std::uint32_t> withoutKits(std::span<const std::uint32_t> fitted);
 // What to draw for a gun with these parts fitted. `whole`: instead of the game's picture, not on
 // top of it. A unique gun is drawn in its own paint as long as all visible parts it came with are
 // on it; parts added to it go on top. Paint needs the whole gun: the game's picture never has it.
-// Wraps are not drawn, and a gun with one shows none of its other paint either.
+// A wrap goes over the paint, on the parts that take one.
+struct Wrapping {
+  const Wrap* wrap = nullptr;
+  float tile = 0;  // pixels of the HUD picture until it repeats
+  bool operator==(const Wrapping&) const = default;
+};
 struct FittedArt {
   bool whole = false;
   const PaintedGun* unique = nullptr;  // which one it is, also when its paint cannot be used
   bool painted = false;
   std::vector<const PartArt*> parts;
   GunPaint paint{};  // only what shows on these parts; a unique gun in its own paint has none
+  Wrapping wrap{};   // the same for this
   bool operator==(const FittedArt&) const = default;
 };
 FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted);
@@ -128,9 +155,11 @@ std::uint32_t painted(std::uint32_t rgb, int shade);
 // The drawing of these parts together, lowest first, `scale` UI units to a pixel of the picture.
 // `unseen`: parts that are on the gun without being drawn here, but may carry others along.
 Drawing drawParts(std::span<const PartArt* const> parts, const Placing& at,
-                  std::span<const std::uint32_t> unseen = {}, const GunPaint& paint = {});
+                  std::span<const std::uint32_t> unseen = {}, const GunPaint& paint = {},
+                  const Wrapping& wrap = {});
 Drawing drawParts(std::span<const PartArt* const> parts, float scale,
-                  std::span<const std::uint32_t> unseen = {}, const GunPaint& paint = {});
+                  std::span<const std::uint32_t> unseen = {}, const GunPaint& paint = {},
+                  const Wrapping& wrap = {});
 // The same for what fittedArt() gave.
 Drawing drawFitted(const FittedArt& art, float scale);
 // And for the gun's picture on the wheel, `scale` UI units to a pixel of that.

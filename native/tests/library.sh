@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."; out=native/tests/build; mkdir -p "$ou
 lib="$PWD/native/dist/expanded-weapon-icons/libexpanded_weapon_icons.so"
 flags=(-std=c++20 -O1 -g -fno-pie -no-pie -w -I. -Isrc -Inative/tests)
 g++ "${flags[@]}" '-DWP_ART_FILE="src/preview/gun_art.bin"' native/tests/whole_mod.cpp src/preview/gun_art.cpp \
-  src/core/shape_path.cpp native/art_data.cpp -ldl -o "$out/whole_mod" & a=$!
+  src/core/shape_path.cpp src/core/clip.cpp native/art_data.cpp -ldl -o "$out/whole_mod" & a=$!
 g++ "${flags[@]}" native/tests/vise_core.cpp -ldl -o "$out/vise_core" & b=$!
 wait $a; wait $b
 names=(pengvin vise); pids=()
