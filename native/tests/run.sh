@@ -22,8 +22,8 @@ s = re.sub(r'(?:namespace \{\s*)?(?://[^\n]*\n)*struct Region.*', '', s, flags=r
 open(sys.argv[1], 'w').write(s)
 P
 common=(src/core/shape_path.cpp src/core/clip.cpp src/game/{widgets,image,guns}.cpp src/preview/{gun_art,hidden_pictures,paint,picture_cover,hud_icon,wheel_icons}.cpp native/{host,memory_guard,art_data}.cpp native/tests/main.cpp)
-logic=("$out"/t/{addresses,entry_check,image,guns,gun_art,hud_icon,wheel_icons,hidden_pictures}_test.cpp)
-flags=(-std=c++20 -O1 -fno-pie -w -I. -Isrc -Inative/tests/shim -I"$out/t" '-DWP_ART_FILE="src/preview/gun_art.bin"' '-DWP_PLAIN_ART="src/preview/gun_art_plain.bin"')
+logic=("$out"/t/{addresses,clip,entry_check,image,guns,gun_art,hud_icon,wheel_icons,hidden_pictures}_test.cpp)
+flags=(-std=c++20 -O1 -fno-pie -w -I. -Isrc -Inative/tests/shim -I"$out/t" '-DWP_ART_FILE="src/preview/gun_art.bin"' '-DWP_NO_UNIQUE_ART="src/preview/gun_art_no_unique.bin"' '-DWP_NO_COLORS_ART="src/preview/gun_art_no_colors.bin"')
 read -r -a san <<< "${SAN:-}"
 pids=(); lo=(); po=()
 compile() { while (( $(jobs -rp | wc -l) >= 8 )); do sleep 0.05; done; "$cxx" "$@" & pids+=($!); }
@@ -34,8 +34,8 @@ for p in "${pids[@]}"; do wait "$p"; done
 "$cxx" -no-pie "${san[@]}" "${lo[@]}" -lgtest -o "$out/logic" & a=$!
 "$cxx" -no-pie "${po[@]}" -lgtest -o "$out/paint" & b=$!
 wait $a; wait $b
-# GunArtFile needs the art of the release with normal icons too.
-skip=(); [[ -s src/preview/gun_art_plain.bin ]] || { skip=(--gtest_filter=-GunArtFile.TheOtherVersion*); echo "no gun_art_plain.bin: its one test is left out"; }
+# GunArtFile needs the art of the other two files of a release too.
+skip=(); [[ -s src/preview/gun_art_no_unique.bin && -s src/preview/gun_art_no_colors.bin ]] || { skip=(--gtest_filter=-GunArtFile.No*); echo "no gun_art_no_unique.bin or gun_art_no_colors.bin: their tests are left out"; }
 "$out/logic" "${skip[@]}" > "$out/logic.log" 2>&1 & a=$!
 "$out/paint" > "$out/paint.log" 2>&1 & b=$!
 r=0; wait $a || r=1; wait $b || r=1

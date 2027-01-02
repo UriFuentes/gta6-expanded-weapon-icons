@@ -40,19 +40,21 @@ set_target_properties(WeaponProbe PROPERTIES SUFFIX ".asi" PREFIX "")
 
 set_source_files_properties(src/preview/art.rc PROPERTIES
   OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art.bin)
-set_source_files_properties(src/preview/art_plain.rc PROPERTIES
-  OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art_plain.bin)
 add_library(ExpandedWeaponIcons SHARED src/preview/dllmain.cpp src/preview/art.rc)
 target_link_libraries(ExpandedWeaponIcons PRIVATE wp_mod)
 set_target_properties(ExpandedWeaponIcons PROPERTIES SUFFIX ".asi" PREFIX "")
 
-# The same mod without the paint of the unique guns. The same file name, so that only one of the
-# two can be installed.
-add_library(ExpandedWeaponIconsPlain SHARED src/preview/dllmain.cpp src/preview/art_plain.rc)
-target_link_libraries(ExpandedWeaponIconsPlain PRIVATE wp_mod)
-set_target_properties(ExpandedWeaponIconsPlain PROPERTIES SUFFIX ".asi" PREFIX "" OUTPUT_NAME ExpandedWeaponIcons
-  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/normal-icons
-  ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/normal-icons)
+# The same mod without the unique guns' own paint, and without the colours and wraps of the shop. All
+# have the same file name, so that only one of them can be installed.
+foreach(kind IN ITEMS unique colors)
+  set_source_files_properties(src/preview/art_no_${kind}.rc PROPERTIES
+    OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art_no_${kind}.bin)
+  add_library(ExpandedWeaponIconsNo_${kind} SHARED src/preview/dllmain.cpp src/preview/art_no_${kind}.rc)
+  target_link_libraries(ExpandedWeaponIconsNo_${kind} PRIVATE wp_mod)
+  set_target_properties(ExpandedWeaponIconsNo_${kind} PROPERTIES SUFFIX ".asi" PREFIX "" OUTPUT_NAME ExpandedWeaponIcons
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/no-${kind}
+    ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>/no-${kind})
+endforeach()
 
 enable_testing()
 add_executable(wp_tests tests/addresses_test.cpp tests/clip_test.cpp tests/entry_check_test.cpp tests/image_test.cpp
@@ -60,6 +62,7 @@ add_executable(wp_tests tests/addresses_test.cpp tests/clip_test.cpp tests/entry
   tests/hud_icon_test.cpp tests/wheel_icons_test.cpp tests/hidden_pictures_test.cpp src/preview/art.rc)
 target_link_libraries(wp_tests PRIVATE wp_mod GTest::gtest_main)
 target_compile_definitions(wp_tests PRIVATE
-  WP_PLAIN_ART="${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art_plain.bin")
+  WP_NO_UNIQUE_ART="${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art_no_unique.bin"
+  WP_NO_COLORS_ART="${CMAKE_CURRENT_SOURCE_DIR}/src/preview/gun_art_no_colors.bin")
 include(GoogleTest)
 gtest_discover_tests(wp_tests DISCOVERY_MODE PRE_TEST)

@@ -20,16 +20,17 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -yq libgtest-dev
       # The art is not in the source; it is taken out of the released mods.
-      - name: Art from release 0.5.1
+      - name: Art from release 0.7.0
         run: |
           get() {
-            curl -fsSL -o "$1" "https://github.com/UriFuentes/gta6-expanded-weapon-icons/releases/download/v0.5.1/$1"
+            curl -fsSL -o "$1" "https://github.com/UriFuentes/gta6-expanded-weapon-icons/releases/download/v0.7.0/$1"
             echo "$2  $1" | sha256sum -c
             unzip -q "$1" ExpandedWeaponIcons.asi -d "${1%.zip}"
             python3 -I native/extract_art.py "${1%.zip}/ExpandedWeaponIcons.asi" "$3"
           }
-          get ExpandedWeaponIcons.zip b9a7ad62c3ce0420bc2727b75a8f6846914c352e9ba1967ec9fec3435fbf724a src/preview/gun_art.bin
-          get ExpandedWeaponIcons-normal-icons.zip 66d3e391afb973f58bb65ae2e46f1dc0472bf4e691987dceec01292c44638b02 src/preview/gun_art_plain.bin
+          get ExpandedWeaponIcons.zip 3f975222a233c3085bb0cbb220d87f275c71e4f49bbb17dcc89a35d4a64275cc src/preview/gun_art.bin
+          get ExpandedWeaponIcons-No-Colors.zip 22be3483b76b328ea715ed190996821199657f88c15ea677d67931aa5964354b src/preview/gun_art_no_colors.bin
+          get ExpandedWeaponIcons-No-Unique.zip 9390d7764cb54ea1239d336929676f96753ed3af3b77074ef896a5056f9a5e99 src/preview/gun_art_no_unique.bin
       - run: bash native/build.sh
       - name: The library loads
         run: python3 -c "import ctypes; print(ctypes.CDLL('native/dist/expanded-weapon-icons/libexpanded_weapon_icons.so', ctypes.RTLD_LOCAL).pengvin_mod_entry)"

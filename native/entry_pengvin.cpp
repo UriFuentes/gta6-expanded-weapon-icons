@@ -56,7 +56,7 @@ extern "C" [[gnu::visibility("default")]] bool pengvin_mod_entry(const pengvin_h
     return false;
   gApi = api;
   host::open(kLauncher);
-  logLine("ExpandedWeaponIcons 0.6.0 for Linux (experimental), loaded");
+  logLine("ExpandedWeaponIcons 0.7.0 for Linux (experimental), loaded");
   if (api->title_timestamp != kTitleTimeDateStamp || api->title_image_size < kTitleSizeOfImage) {
     logLine("this is not GTA VI 1.0.2.1: mod idle");
     return true;

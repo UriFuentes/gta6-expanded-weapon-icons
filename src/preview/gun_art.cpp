@@ -61,6 +61,7 @@ static_assert(sizeof(Header) == 64 && sizeof(GunRecord) == 72 && sizeof(PartReco
               sizeof(PaintRecord) == 16 && sizeof(WrapRecord) == 12 && sizeof(PlaceRecord) == 8 &&
               sizeof(ArtRecord) == 32 && sizeof(ArtLayer) == 8 && sizeof(PartMove) == 8);
 
+constexpr std::uint32_t kNoArt = 0xFFFFFFFF;  // of a unique gun
 constexpr std::size_t kMaxFills = 62;  // a style number takes one byte
 
 std::vector<GunArt> gGuns;
@@ -68,6 +69,7 @@ std::vector<PartArt> gParts, gPieces;
 std::vector<std::int32_t> gPlain;
 std::vector<Fit> gFits;
 std::vector<PaintedGun> gPainted;
+std::vector<PaintedGun> gUndrawn;  // those of a file without their drawings
 std::vector<Kit> gKits;
 std::vector<Paint> gPaints;  // by number
 std::vector<Wrap> gWraps;    // by number
@@ -149,6 +151,7 @@ void addGrip() {
 bool loadGunArt(std::span<const std::byte> file) {
   gGuns.clear();
   gPainted.clear();
+  gUndrawn.clear();
   gKits.clear();
   gPaints.clear();
   gWraps.clear();
@@ -178,7 +181,7 @@ bool loadGunArt(std::span<const std::byte> file) {
   std::vector<std::int32_t> plain;
   std::vector<Fit> f;
   std::vector<GunArt> g;
-  std::vector<PaintedGun> u;
+  std::vector<PaintedGun> u, undrawn;
   const auto readArt = [&](std::uint32_t part, std::uint32_t name, std::uint32_t art, PartArt& o) {
     if (name >= chars.size() || art >= arts.size()) return false;
     const ArtRecord& a = arts[art];
@@ -233,12 +236,13 @@ bool loadGunArt(std::span<const std::byte> file) {
   for (const SkinRecord& q : skins) {
     if (q.gun >= g.size()) return false;
     PaintedGun o{&g[q.gun], {}, {}, {}, {}, {}};  // g does not grow any more
-    if (!readArt(0, q.name, q.art, o.art) || !readArt(0, q.name, q.wheelArt, o.wheelArt) ||
+    const bool drawn = q.art != kNoArt;
+    if ((drawn && (!readArt(0, q.name, q.art, o.art) || !readArt(0, q.name, q.wheelArt, o.wheelArt))) ||
         !slice(numbers, q.firstKey, q.keys, o.key) ||
         !slice(numbers, q.firstKit, q.kit, o.kit) ||
         !slice(numbers, q.firstCover, q.covers, o.cover) || o.key.empty())
       return false;
-    u.push_back(o);
+    (drawn ? u : undrawn).push_back(o);
   }
   std::vector<Kit> k;
   for (const KitRecord& q : kits)
@@ -267,6 +271,7 @@ bool loadGunArt(std::span<const std::byte> file) {
   gFits = std::move(f);
   gGuns = std::move(g);
   gPainted = std::move(u);
+  gUndrawn = std::move(undrawn);
   gKits = std::move(k);
   gPaints = std::move(c);
   gWraps = std::move(v);
@@ -384,6 +389,20 @@ GunPaint shownOn(std::span<const PartArt* const> parts, const GunPaint& paint) {
 
 }  // namespace
 
+namespace {
+
+// What paint was added to the gun. Where unique guns keep the normal icon, the ordinary paints that
+// one came with do not count.
+std::vector<std::uint32_t> addedPaint(const GunArt& gun, std::span<const std::uint32_t> fitted) {
+  std::vector<std::uint32_t> o(fitted.begin(), fitted.end());
+  for (const PaintedGun& u : gUndrawn)
+    if (u.gun->weapon == gun.weapon && std::ranges::all_of(u.key, [&](std::uint32_t n) { return has(fitted, n); }))
+      std::erase_if(o, [&](std::uint32_t n) { return has(u.kit, n); });
+  return o;
+}
+
+}  // namespace
+
 FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
   FittedArt o;
   for (const PaintedGun& u : gPainted)
@@ -415,8 +434,9 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
   if (gGrip.item && gun.item == gGrip.item &&
       std::ranges::any_of(kGripStocks, [&](std::uint32_t n) { return std::ranges::find(as, n) != as.end(); }))
     pieces.push_back(&gGrip.art);
-  o.paint = shownOn(pieces, paintOn(fitted));
-  if (const Wrap* w = wrapOn(fitted); w && std::ranges::any_of(pieces, [](const PartArt* p) { return p->wrap; }))
+  const auto added = addedPaint(gun, fitted);
+  o.paint = shownOn(pieces, paintOn(added));
+  if (const Wrap* w = wrapOn(added); w && std::ranges::any_of(pieces, [](const PartArt* p) { return p->wrap; }))
     o.wrap = {w, gun.tile / w->per};
   o.whole |= o.paint != GunPaint{} || o.wrap.wrap;
   if (!o.whole) {

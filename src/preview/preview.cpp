@@ -203,6 +203,7 @@ bool previewStart(const ImageInfo& image) {
   logLine("running, art for " + std::to_string(allGunArt().size()) + " guns and " +
           std::to_string(parts) + " parts, " +
           (allPaintedGuns().empty() ? "normal icons for unique guns"
-                                    : std::to_string(allPaintedGuns().size()) + " unique guns"));
+                                    : std::to_string(allPaintedGuns().size()) + " unique guns") +
+          ", " + (allPaints().empty() ? "no colours or wraps" : std::to_string(allPaints().size()) + " colours and wraps"));
   return true;
 }

@@ -15,6 +15,7 @@
 namespace {
 
 constexpr std::uint64_t kDuke = 0x8539528545AF0273;
+constexpr std::uint32_t kAnyWrap = 0x36122A02;
 
 float left(const std::vector<ReadPath>& paths) {
   float m = 1e9f;
@@ -334,28 +335,90 @@ TEST(GunArt, NothingIsLostFromAUniqueGunWithPartsAdded) {
   EXPECT_GT(tried, 500u);
 }
 
-TEST_F(GunArtFile, TheOtherVersionDiffersOnlyInTheUniqueGuns) {
+std::vector<char> otherFile(const char* path) {
+  std::ifstream in(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), {}};
+}
+std::vector<Drawing> everyPartAlone() {
+  std::vector<Drawing> o;
+  for (const GunArt& g : allGunArt())
+    for (const Fit& f : g.fits) o.push_back(drawFitted(fittedArt(g, std::span(&f.part, 1)), 1));
+  return o;
+}
+
+TEST_F(GunArtFile, NoUniqueDiffersOnlyInTheUniqueGuns) {
   art();
-  const auto all = [] {
+  const auto mine = everyPartAlone();
+  // What the shop sells looks the same on both.
+  const auto inPaint = [] {
     std::vector<Drawing> o;
+    std::size_t i = 0;
     for (const GunArt& g : allGunArt())
-      for (const Fit& f : g.fits) {
-        const std::uint32_t one[]{f.part};
-        o.push_back(drawFitted(fittedArt(g, one), 1));
+      for (int n = 0; n < 7; ++n) {
+        const std::uint32_t two[]{allPaints()[(i += 31) % allPaints().size()].number, allWraps()[i % allWraps().size()].number};
+        o.push_back(drawFitted(fittedArt(g, std::span(two, n % 2 + 1)), 1));
       }
     return o;
   };
-  const auto mine = all();
-  std::ifstream in(WP_PLAIN_ART, std::ios::binary);
-  const std::vector<char> raw{std::istreambuf_iterator<char>(in), {}};
+  const auto paint = inPaint();
+  std::vector<std::pair<std::uint64_t, std::vector<std::uint32_t>>> unique;
+  for (const PaintedGun& u : allPaintedGuns()) {
+    unique.emplace_back(u.gun->hudPicture, std::vector<std::uint32_t>(u.kit.begin(), u.kit.end()));
+    for (std::uint32_t n : u.key)
+      if (std::ranges::find(u.kit, n) == u.kit.end()) unique.back().second.push_back(n);
+  }
+  const auto raw = otherFile(WP_NO_UNIQUE_ART);
   ASSERT_TRUE(loadGunArt(std::as_bytes(std::span(raw))));
   EXPECT_TRUE(allPaintedGuns().empty());
   EXPECT_EQ(allKits().size(), 127u);  // their parts show in this one too
-  EXPECT_TRUE(mine == all());
+  EXPECT_EQ(allPaints().size(), 483u);
+  EXPECT_EQ(allWraps().size(), 129u);
+  EXPECT_TRUE(mine == everyPartAlone());
+  EXPECT_TRUE(paint == inPaint());
+  // Some came with ordinary paints of the shop: those do not show, but paint that is added does.
+  ASSERT_EQ(unique.size(), 118u);
+  std::size_t taken = 0;
+  for (auto& [picture, numbers] : unique) {
+    const GunArt& g = *gunWithPicture(picture);
+    const FittedArt a = fittedArt(g, numbers);
+    EXPECT_EQ(a.unique, nullptr);
+    EXPECT_EQ(a.paint, GunPaint{}) << g.name;
+    EXPECT_EQ(a.wrap.wrap, nullptr) << g.name;
+    numbers.push_back(kAnyWrap);
+    taken += fittedArt(g, numbers).wrap.wrap != nullptr;
+  }
+  EXPECT_GT(taken, 80u);
   const GunArt& g = es9();
   const FittedArt a = fittedArt(g, kQuarterMile);
   EXPECT_EQ(a.unique, nullptr);
   EXPECT_FALSE(a.parts.empty());  // its suppressor on the game's picture, as in 0.3.0
+}
+
+TEST_F(GunArtFile, NoColorsDiffersOnlyInTheShopsPaint) {
+  art();
+  const auto mine = everyPartAlone();
+  const auto uniqueGuns = [] {
+    std::vector<Drawing> o;
+    for (const PaintedGun& u : allPaintedGuns()) {
+      std::vector<std::uint32_t> n(u.kit.begin(), u.kit.end());
+      n.insert(n.end(), u.key.begin(), u.key.end());
+      const FittedArt a = fittedArt(*u.gun, n);
+      EXPECT_TRUE(a.painted) << u.art.name;
+      o.push_back(drawFitted(a, 1)), o.push_back(drawOnWheel(*u.gun, a, 1));
+    }
+    return o;
+  };
+  const auto unique = uniqueGuns();
+  std::vector<std::uint32_t> sold;
+  for (const Paint& p : allPaints()) sold.push_back(p.number);
+  const auto raw = otherFile(WP_NO_COLORS_ART);
+  ASSERT_TRUE(loadGunArt(std::as_bytes(std::span(raw))));
+  EXPECT_EQ(allPaintedGuns().size(), 118u);
+  EXPECT_TRUE(allPaints().empty());
+  EXPECT_TRUE(allWraps().empty());
+  EXPECT_TRUE(mine == everyPartAlone());
+  EXPECT_TRUE(unique == uniqueGuns());
+  for (const GunArt& g : allGunArt()) EXPECT_EQ(fittedArt(g, sold), fittedArt(g, {})) << g.name;
 }
 
 TEST_F(GunArtFile, RefusesDamagedFiles) {
