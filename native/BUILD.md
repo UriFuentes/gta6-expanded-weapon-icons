@@ -1,4 +1,4 @@
-# Building the Linux version
+# Building the Linux version (experimental)
 
 One library (`.so`) has the ways in for both kinds of native Linux launcher: PengVIn's mod interface and
 VISE plugins (nativ64). Launchers that run through Proton load the Windows `.asi`, which can be built on

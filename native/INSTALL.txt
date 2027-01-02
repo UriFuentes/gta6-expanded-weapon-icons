@@ -1,4 +1,8 @@
-EXPANDED WEAPON ICONS 0.5.1 for Linux          GTA 6, game build 1.0.2.1
+EXPANDED WEAPON ICONS 0.6.0 for Linux (EXPERIMENTAL)     GTA 6, build 1.0.2.1
+
+Linux support is experimental: this build has not been run in the game yet.
+If something goes wrong, remove the mod and open an issue with the log:
+  https://github.com/UriFuentes/gta6-expanded-weapon-icons/issues
 
 Close the game first. Then, for your launcher:
 
@@ -12,14 +16,15 @@ nativ64
   downloaded, without unpacking it.
 
 Vodka, Vodka Continued, Larp (they run through Proton)
-  Drag only the file ExpandedWeaponIcons.asi into the launcher's "mods"
-  folder, not into a subfolder. If there is an older one, replace it.
+  Not with this zip. Download ExpandedWeaponIcons.zip, the Windows version, and
+  drag ExpandedWeaponIcons.asi from it into the launcher's "mods" folder, not
+  into a subfolder. If there is an older one, replace it.
 
 Another Linux launcher
   If it loads VISE plugins (.so): use libexpanded_weapon_icons.so.
-  If it runs through Proton or Wine and loads .asi mods: use the .asi.
+  If it runs through Proton or Wine and loads .asi mods: use the .asi from ExpandedWeaponIcons.zip.
 
-Use one of the two files, never both in the same launcher.
+Use one of the two, never both in the same launcher.
 
 Start the game and take out a gun with an attachment on it, or open the weapon
 wheel. In nativ64, Vodka and Larp the icons start about 20 seconds after the game.

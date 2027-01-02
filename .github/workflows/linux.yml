@@ -35,3 +35,10 @@ jobs:
         run: python3 -c "import ctypes; print(ctypes.CDLL('native/dist/expanded-weapon-icons/libexpanded_weapon_icons.so', ctypes.RTLD_LOCAL).pengvin_mod_entry)"
       # Without the game file the tests that need it skip themselves.
       - run: bash native/tests/run.sh /no/game/here
+      # The Linux zip of a release is made from this.
+      - uses: actions/upload-artifact@v4
+        if: matrix.cxx == 'g++'
+        with:
+          name: expanded-weapon-icons-linux
+          path: native/dist/
+          if-no-files-found: error
