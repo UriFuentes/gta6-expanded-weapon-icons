@@ -56,7 +56,8 @@ Everything else is the same. Use one of them, not more. Get them from the [lates
 ## Linux (experimental)
 
 Linux support is new in 0.6.0 and **experimental**. An earlier build was seen in the game on PengVIn. The
-released one has only been tested outside the game, so please [open an issue](../../issues) and say how it goes.
+released one has only been tested outside the game, so please [open an issue](../../issues) and say how it goes. The native version needs glibc 2.38 or newer, as in
+Ubuntu 24.04.
 
 | Launcher | What to do |
 | --- | --- |
