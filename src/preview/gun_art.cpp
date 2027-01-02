@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -52,6 +54,16 @@ std::vector<Fit> gFits;
 std::vector<PaintedGun> gPainted;
 std::vector<Kit> gKits;
 
+// The Mediator takes the stocks of the Duke 556 with a receiver that ends in the stub for a pistol
+// grip, but the art file has no grip for it. This is the Duke 556's own, put over that stub.
+struct AddedGrip {
+  std::uint32_t item = 0;  // the gun, or 0 if the art needs no help
+  PartArt art;
+  std::vector<std::int16_t> points;
+} gGrip;
+constexpr std::uint32_t kMediator = 0xE685E32F, kDuke556 = 0x298D4E30;
+constexpr std::uint32_t kGripStocks[]{0x4F6A9BD7, 0x7C9FF641};
+
 struct Reader {
   std::span<const std::byte> left;
   bool ok = true;
@@ -73,6 +85,43 @@ bool slice(std::span<const T> all, std::uint32_t first, std::uint32_t n, std::sp
   if (first > all.size() || n > all.size() - first) return false;
   out = all.subspan(first, n);
   return true;
+}
+
+const PartArt* pieceNamed(const GunArt& gun, std::string_view end) {
+  const auto p = std::ranges::find_if(gun.pieces, [&](const PartArt& a) { return std::string_view(a.name).ends_with(end); });
+  return p == gun.pieces.end() ? nullptr : &*p;
+}
+
+void addGrip() {
+  gGrip.item = 0;
+  const auto gun = std::ranges::find(gGuns, kMediator, &GunArt::item);
+  const auto duke = std::ranges::find(gGuns, kDuke556, &GunArt::item);
+  if (gun == gGuns.end() || duke == gGuns.end()) return;
+  const PartArt* grip = pieceNamed(*duke, "ar_duke_01_pgrip_01");
+  const auto isStock = [](const PartArt& a) { return std::ranges::find(kGripStocks, a.part) != std::end(kGripStocks); };
+  std::uint32_t order = 0;  // right over the receiver, which has the largest piece of the stock
+  std::size_t most = 0;
+  for (const PartArt& a : gun->pieces) {
+    if (std::string_view(a.name).find("grip") != std::string_view::npos) return;  // the art has one by now
+    if (isStock(a) && a.points.size() > most) most = a.points.size();
+  }
+  for (const PartArt& a : gun->pieces)
+    if (isStock(a) && a.points.size() * 2 > most) order = std::max(order, a.order);
+  if (!grip || !most) return;
+  // Both in eighths of a pixel: where the front of the grip meets the receiver, and the size of the
+  // same stock on both guns.
+  constexpr float kScale = 0.981f, kFromX = 2968, kFromY = 496, kToX = 2840, kToY = 478;
+  gGrip.points.clear();
+  for (std::size_t i = 0; i + 1 < grip->points.size(); i += 2) {
+    gGrip.points.push_back(static_cast<std::int16_t>(std::lround((grip->points[i] - kFromX) * kScale + kToX)));
+    gGrip.points.push_back(static_cast<std::int16_t>(std::lround((grip->points[i + 1] - kFromY) * kScale + kToY)));
+  }
+  gGrip.art = *grip;
+  gGrip.art.part = 0;
+  gGrip.art.order = order;
+  gGrip.art.points = gGrip.points;
+  gGrip.art.moves = {};
+  gGrip.item = kMediator;
 }
 
 }  // namespace
@@ -167,6 +216,7 @@ bool loadGunArt(std::span<const std::byte> file) {
   gGuns = std::move(g);
   gPainted = std::move(u);
   gKits = std::move(k);
+  addGrip();
   return true;
 }
 
@@ -236,6 +286,7 @@ bool inItsPaint(const PaintedGun& u, std::span<const std::uint32_t> fitted,
     if (f->replaces || p == gun.parts.end()) return false;
     if (showsWith(*p, fitted) && std::ranges::find(out, &*p) == out.end()) out.push_back(&*p);
   }
+  std::sort(out.begin() + 1, out.end());
   return true;
 }
 
@@ -268,6 +319,8 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
           std::ranges::find(o.parts, &*p) == o.parts.end())
         o.parts.push_back(&*p);
     }
+    // The inventory and the gun in hand list the same parts in different orders.
+    std::ranges::sort(o.parts);
     return o;
   }
   for (std::size_t i = 0; i < gun.pieces.size(); ++i) {
@@ -276,6 +329,9 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
                                       : std::ranges::find(as, p.part) != as.end();
     if (on && showsWith(p, fitted)) o.parts.push_back(&p);
   }
+  if (gGrip.item && gun.item == gGrip.item &&
+      std::ranges::any_of(kGripStocks, [&](std::uint32_t n) { return std::ranges::find(as, n) != as.end(); }))
+    o.parts.push_back(&gGrip.art);
   return o;
 }
 
@@ -330,4 +386,64 @@ Drawing drawOnWheel(const GunArt& gun, const FittedArt& art, float scale) {
   std::vector<const PartArt*> parts = art.parts;
   std::ranges::replace(parts, &art.unique->art, &art.unique->wheelArt);
   return drawParts(parts, at, art.unique->kit);
+}
+
+FittedArt wholeArt(const GunArt& gun, FittedArt art) {
+  if (art.whole || art.parts.empty()) return art;
+  std::uint32_t removed = 0;
+  std::vector<std::uint32_t> as;
+  for (const PartArt* p : art.parts)
+    if (const Fit* f = fitOf(gun, p->part)) removed |= f->removes, as.push_back(f->as);
+  art.parts.clear();
+  for (std::size_t i = 0; i < gun.pieces.size(); ++i)
+    if (gun.plain[i] >= 0 ? !(removed >> gun.plain[i] & 1) : has(as, gun.pieces[i].part))
+      art.parts.push_back(&gun.pieces[i]);
+  art.whole = true;
+  return art;
+}
+
+Drawing drawInBox(const GunArt& gun, const FittedArt& art, float width, float height) {
+  std::vector<const PartArt*> parts = art.parts;
+  if (art.painted) std::ranges::replace(parts, &art.unique->art, &art.unique->wheelArt);
+  const auto unseen = art.painted ? art.unique->kit : std::span<const std::uint32_t>{};
+  // Everything in the units of WheelRoom, mirrored, first with the middle still unknown.
+  const float unit = height / WheelRoom::pictureHeight;
+  const float k = gun.wheel.scale * width / gun.wheel.width / unit / 8;
+  const auto each = [&](auto&& edge) {
+    for (const PartArt* a : parts) {
+      int dx = 0, dy = 0;
+      for (const PartMove& m : a->moves)
+        if (m.dx != PartMove::kRule &&
+            (has(unseen, m.with) || std::ranges::find(parts, m.with, &PartArt::part) != parts.end()))
+          dx += m.dx, dy += m.dy;
+      std::size_t point = 0;
+      for (const std::uint16_t n : a->rings) {
+        for (std::size_t i = 0; i < n; ++i) {
+          const std::size_t p = point + 2 * i, q = point + 2 * ((i + 1) % n);
+          edge(-k * (a->points[p] + dx), k * (a->points[p + 1] + dy), -k * (a->points[q] + dx),
+               k * (a->points[q + 1] + dy));
+        }
+        point += 2 * std::size_t{n};
+      }
+    }
+  };
+  float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+  each([&](float x, float y, float, float) {
+    x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+  });
+  if (x1 <= x0 || y1 <= y0) return {};
+  const float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  float s = std::min({1.0f, 2 * WheelRoom::halfWidth / (x1 - x0), 2 * WheelRoom::halfHeight / (y1 - y0)});
+  // Each point has to stay left of the badges or under them; long edges are looked at in between too.
+  each([&](float ax, float ay, float bx, float by) {
+    const int steps = 1 + static_cast<int>(std::max(std::abs(bx - ax), std::abs(by - ay)) / 2);
+    for (int i = 0; i < steps; ++i) {
+      const float t = static_cast<float>(i) / static_cast<float>(steps);
+      const float x = ax + (bx - ax) * t - cx, y = ay + (by - ay) * t - cy;
+      if (x * s > WheelRoom::badgesX && -y * s > WheelRoom::badgesY)
+        s = std::max(WheelRoom::badgesX / x, WheelRoom::badgesY / -y);
+    }
+  });
+  const float scale = 8 * k * s * unit;
+  return drawParts(parts, Placing{-scale, scale, width / 2 - cx * s * unit, height / 2 - cy * s * unit}, unseen);
 }

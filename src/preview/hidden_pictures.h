@@ -1,7 +1,9 @@
 #pragma once
 #include <cstdint>
 
-using RenderFn = std::uintptr_t (*)(void*, void*, void*, void*);
+#include "game/call.h"
+
+using RenderFn = std::uintptr_t (GAMEAPI *)(void*, void*, void*, void*);
 
 // Pictures of the game that are drawn fully transparent. Their own opacity is never changed where
 // the game can see it: the game fades the pictures on the weapon wheel in itself, and neither that

@@ -1,4 +1,5 @@
 #pragma once
+#ifdef _WIN32
 #include <windows.h>
 
 // Calls a game function that only reads. False instead of a crash if it runs into memory that
@@ -28,3 +29,18 @@ bool guardedRun(void (*fn)(P...), A... args) {
     return false;
   }
 }
+
+#else  // Linux
+#include <cstdint>
+
+#include "native/host.h"
+
+// Calls a game function that only reads. False instead of a crash if it runs into memory that
+// another thread has just changed.
+template <class R, class F, class... A>
+bool guardedCall(R& out, F fn, A... args) {
+  auto call = [&] { out = fn(args...); };
+  return host::guarded([](std::uintptr_t c) { (*reinterpret_cast<decltype(call)*>(c))(); },
+                       reinterpret_cast<std::uintptr_t>(&call));
+}
+#endif

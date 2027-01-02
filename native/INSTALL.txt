@@ -1,0 +1,33 @@
+EXPANDED WEAPON ICONS 0.5.1 for Linux          GTA 6, game build 1.0.2.1
+
+Close the game first. Then, for your launcher:
+
+PengVIn
+  Drag this whole folder "expanded-weapon-icons" into
+      ~/.local/share/PengVIn/mods/
+  and switch the mod on in the launcher under Mods.
+
+nativ64
+  On the Mods page set Mods to On, click "Add mod..." and pick the zip you
+  downloaded, without unpacking it.
+
+Vodka, Vodka Continued, Larp (they run through Proton)
+  Drag only the file ExpandedWeaponIcons.asi into the launcher's "mods"
+  folder, not into a subfolder. If there is an older one, replace it.
+
+Another Linux launcher
+  If it loads VISE plugins (.so): use libexpanded_weapon_icons.so.
+  If it runs through Proton or Wine and loads .asi mods: use the .asi.
+
+Use one of the two files, never both in the same launcher.
+
+Start the game and take out a gun with an attachment on it, or open the weapon
+wheel. In nativ64, Vodka and Larp the icons start about 20 seconds after the game.
+
+REMOVE
+  Close the game and delete what you added.
+
+NOTHING SHOWS UP? The log says why:
+  PengVIn        ~/.local/share/PengVIn/mods/.pengvin/logs/expanded-weapon-icons.log
+  nativ64        "Open VISE log" on the Mods page
+  Vodka, Larp    mods/ExpandedWeaponIcons/ExpandedWeaponIcons.log

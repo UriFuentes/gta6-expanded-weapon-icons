@@ -1,0 +1,37 @@
+# Builds the native Linux library and runs the tests that do not need the game.
+name: Linux
+on:
+  pull_request:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq libgtest-dev
+      # The art is not in the source; it is taken out of the released mods.
+      - name: Art from release 0.5.1
+        run: |
+          get() {
+            curl -fsSL -o "$1" "https://github.com/UriFuentes/gta6-expanded-weapon-icons/releases/download/v0.5.1/$1"
+            echo "$2  $1" | sha256sum -c
+            unzip -q "$1" ExpandedWeaponIcons.asi -d "${1%.zip}"
+            python3 -I native/extract_art.py "${1%.zip}/ExpandedWeaponIcons.asi" "$3"
+          }
+          get ExpandedWeaponIcons.zip b9a7ad62c3ce0420bc2727b75a8f6846914c352e9ba1967ec9fec3435fbf724a src/preview/gun_art.bin
+          get ExpandedWeaponIcons-normal-icons.zip 66d3e391afb973f58bb65ae2e46f1dc0472bf4e691987dceec01292c44638b02 src/preview/gun_art_plain.bin
+      - run: bash native/build.sh
+      - name: The library loads
+        run: python3 -c "import ctypes; print(ctypes.CDLL('native/dist/expanded-weapon-icons/libexpanded_weapon_icons.so', ctypes.RTLD_LOCAL).pengvin_mod_entry)"
+      # Without the game file the tests that need it skip themselves.
+      - run: bash native/tests/run.sh /no/game/here

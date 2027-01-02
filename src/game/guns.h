@@ -8,16 +8,18 @@
 #include <string>
 #include <vector>
 
+#include "game/call.h"
+
 // The game's own functions the guns are read with. Plain pointers so tests can stand in for
 // them; addresses are absolute.
 struct GunFns {
-  std::uintptr_t (*playerInventory)();
-  std::uintptr_t (*childrenOf)(std::uintptr_t map, const std::uint64_t* id);
-  std::uintptr_t (*pedWeapons)(std::uint32_t ped);
-  std::uintptr_t (*selected)(std::uintptr_t selection, std::uint32_t hand);
-  std::uintptr_t (*heldObject)(std::uint32_t ped, std::uint64_t hand);
-  std::uintptr_t (*weaponOfObject)(std::uint32_t object);
-  const char* (*words)(const std::uint32_t* table, std::uint32_t label, std::uint8_t final);  // or null
+  std::uintptr_t (GAMEAPI *playerInventory)();
+  std::uintptr_t (GAMEAPI *childrenOf)(std::uintptr_t map, const std::uint64_t* id);
+  std::uintptr_t (GAMEAPI *pedWeapons)(std::uint32_t ped);
+  std::uintptr_t (GAMEAPI *selected)(std::uintptr_t selection, std::uint32_t hand);
+  std::uintptr_t (GAMEAPI *heldObject)(std::uint32_t ped, std::uint64_t hand);
+  std::uintptr_t (GAMEAPI *weaponOfObject)(std::uint32_t object);
+  const char* (GAMEAPI *words)(const std::uint32_t* table, std::uint32_t label, std::uint8_t final);  // or null
   std::uintptr_t playerPed = 0, objectPool = 0;
 };
 

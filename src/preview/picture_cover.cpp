@@ -127,7 +127,7 @@ void PictureCover::show(const GunArt& gun, const FittedArt& fitted, std::uint64_
   const bool resized = samePlace();
   const float scale = size[0] / width;
   if (drawn_ != fitted || drawnGun_ != &gun || drawnScale_ != scale) {
-    fns_.setDrawing(shape_, wheel ? drawOnWheel(gun, fitted, scale) : drawFitted(fitted, scale));
+    fns_.setDrawing(shape_, wheel ? drawInBox(gun, fitted, size[0], size[1]) : drawFitted(fitted, scale));
     drawn_ = {};
     paintsBefore_ = fns_.paintCount(shape_);
     painted_ = false;

@@ -4,18 +4,19 @@
 #include <functional>
 #include <string>
 
+#include "game/call.h"
 #include "preview/gun_art.h"
 
 // The game's own functions this needs. Plain pointers so tests can stand in for them.
 struct HudFns {
-  void* (*newShape)();
-  std::uint8_t (*insertChild)(void* panel, void* child, std::uint32_t index);
-  void (*markDirty)(void* widget, std::uint32_t flags);
-  void (*setVisible)(void* widget, std::uint8_t visible);
-  void (*invalidateLayout)(void* widget);
-  void* (*heapEnter)(void* saved, std::uint32_t heap);  // writes the previous heap to `saved`
-  void (*heapLeave)(std::uintptr_t saved);
-  void* (*heapAlloc)(std::uint64_t align, std::uint64_t size);
+  void* (GAMEAPI *newShape)();
+  std::uint8_t (GAMEAPI *insertChild)(void* panel, void* child, std::uint32_t index);
+  void (GAMEAPI *markDirty)(void* widget, std::uint32_t flags);
+  void (GAMEAPI *setVisible)(void* widget, std::uint8_t visible);
+  void (GAMEAPI *invalidateLayout)(void* widget);
+  void* (GAMEAPI *heapEnter)(void* saved, std::uint32_t heap);  // writes the previous heap to `saved`
+  void (GAMEAPI *heapLeave)(std::uintptr_t saved);
+  void* (GAMEAPI *heapAlloc)(std::uint64_t align, std::uint64_t size);
   bool (*adoptShape)(std::uintptr_t widget);
   void (*setDrawing)(std::uintptr_t widget, Drawing drawing);
   std::uint32_t (*paintCount)(std::uintptr_t widget);

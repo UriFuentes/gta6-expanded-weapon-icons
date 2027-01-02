@@ -83,7 +83,7 @@ class WheelIconsTest : public ::testing::Test {
     return std::ranges::any_of(world.log, [&](const std::string& l) { return l.find(s) != std::string::npos; });
   }
   static Drawing want(const GunArt& gun, std::vector<std::uint32_t> parts) {
-    return drawOnWheel(gun, fittedArt(gun, parts), 0.64f);
+    return drawInBox(gun, wholeArt(gun, fittedArt(gun, parts)), gun.wheel.width * 0.64f, 256 * 0.64f);
   }
 
   World world;
@@ -106,7 +106,7 @@ TEST_F(WheelIconsTest, DrawsWhatIsFittedToEachGun) {
   open();
   ASSERT_TRUE(shown(0) && shown(1));
   EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kLong}));
-  EXPECT_EQ(opacity(0), 100);  // parts on top of the game's picture
+  EXPECT_EQ(opacity(0), 0);
   EXPECT_EQ(world.drawingOf[shape(1)], want(rifle(), {kFixedStock, kMagpull}));
   EXPECT_EQ(opacity(1), 0);  // the whole gun instead of it
   EXPECT_EQ(world.made, 2);
@@ -161,7 +161,7 @@ TEST_F(WheelIconsTest, FollowsTheGunInTheSlot) {
   open();
   putGun(1, duke());  // the next one in this slot
   icons.tick(now += 16);
-  EXPECT_EQ(opacity(1), 100);
+  EXPECT_EQ(opacity(1), 0);
   EXPECT_EQ(world.drawingOf[shape(1)], want(duke(), {kTrigger, kLong}));
   put(world.pictures[1], widget::kPicture, std::uint64_t{0x1122});  // not a gun
   icons.tick(now += 16);
@@ -187,7 +187,7 @@ TEST_F(WheelIconsTest, FadesInWithTheNextGunWithoutThePlainOneShowing) {
     EXPECT_EQ(opacity(1), 0) << v;
     EXPECT_EQ(widgets::opacityOf(shape(1)), v);
   }
-  EXPECT_EQ(world.drawingOf[shape(1)], drawOnWheel(vatra, fittedArt(vatra, withoutKits(world.carried.back().parts)), 0.64f));
+  EXPECT_EQ(world.drawingOf[shape(1)], want(vatra, withoutKits(world.carried.back().parts)));
   // And back to one without anything to draw: the game's picture, faded in by the game.
   world.carried.back().parts.clear();
   put(picture, widget::kOpacity, std::int8_t{0});
@@ -226,13 +226,44 @@ TEST_F(WheelIconsTest, BelievesTheGunInHandMoreThanTheInventory) {
   EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kShort}));
   EXPECT_TRUE(shown(1));  // the one may just be later than the other
   run(1200);
-  EXPECT_TRUE(shown(0));
-  EXPECT_FALSE(shown(1));
-  EXPECT_EQ(opacity(1), 100);
+  EXPECT_TRUE(shown(0) && shown(1));
   EXPECT_TRUE(logged("other parts on the"));
-  world.carried[0].parts = {kTrigger, kShort};
-  run();
+  world.held.reset(), world.heldId = {};  // put away it still has what was seen on it
+  run(1500);
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kShort}));
   EXPECT_TRUE(shown(1));
+  world.carried[0].parts = {kTrigger};  // until something is changed
+  run();
+  EXPECT_FALSE(shown(0));
+  world.carried[0].parts = {kTrigger, kLong};
+  holdInHand(duke(), 1, {kTrigger, kLong});
+  run();
+  world.held.reset(), world.heldId = {};
+  run();
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kLong}));
+}
+
+// As in a log of 2027-01-01: the same parts, listed in another order, and then no gun in hand.
+TEST_F(WheelIconsTest, TheOrderOfThePartsDoesNotMatter) {
+  holdInHand(duke(), 1, {kLong, kTrigger});
+  open();
+  run(3000);
+  EXPECT_FALSE(logged("other parts on the"));
+  EXPECT_TRUE(shown(0) && shown(1));
+  world.held.reset(), world.heldId = {};
+  run(3000);
+  EXPECT_TRUE(shown(0) && shown(1));
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kLong}));
+}
+
+TEST_F(WheelIconsTest, AShortLookAtTheWheelIsEnoughForTheGunInHand) {
+  holdInHand(duke(), 1, {kTrigger, kShort});
+  run(2000);  // in hand for a while with the wheel down
+  icons.seen(world.pictures[3]);
+  run(200);
+  world.held.reset(), world.heldId = {};
+  run();
+  EXPECT_EQ(world.drawingOf[shape(0)], want(duke(), {kTrigger, kShort}));
 }
 
 TEST_F(WheelIconsTest, ChecksTheGunInHandWhenItIsNotOnTheWheel) {
@@ -241,7 +272,7 @@ TEST_F(WheelIconsTest, ChecksTheGunInHandWhenItIsNotOnTheWheel) {
   open();
   run(1500);
   EXPECT_TRUE(logged("other parts on the"));
-  EXPECT_FALSE(shown(0));
+  EXPECT_TRUE(shown(0));
 }
 
 // As in the game on 2027-01-01: every unique gun holds a single item, the number of its set.
@@ -270,8 +301,7 @@ TEST_F(WheelIconsTest, DrawsAUniqueGunFromTheNumberOfItsSet) {
   holdInHand(duke(), 1, {kShort});
   run(1500);
   EXPECT_TRUE(logged("other parts on the"));
-  EXPECT_FALSE(shown(1));
-  EXPECT_TRUE(shown(2));
+  EXPECT_TRUE(shown(1) && shown(2));
 }
 
 TEST_F(WheelIconsTest, LearnsAnUnknownSetFromTheGunInHand) {

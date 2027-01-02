@@ -116,3 +116,15 @@ Drawing drawParts(std::span<const PartArt* const> parts, float scale,
 Drawing drawFitted(const FittedArt& art, float scale);
 // And for the gun's picture on the wheel, `scale` UI units to a pixel of that.
 Drawing drawOnWheel(const GunArt& gun, const FittedArt& art, float scale);
+// The same as a whole gun, also where the parts could go on top of the game's picture: that one
+// cannot be moved. Nothing stays nothing.
+FittedArt wholeArt(const GunArt& gun, FittedArt art);
+// What is free around the middle of a gun's picture in its box on the wheel, in UI units while the
+// picture is 164 high: the box is 380 wide, the ammunition starts 80 under the middle, and the badges
+// of the parts that can be switched are in the upper right corner.
+struct WheelRoom {
+  static constexpr float pictureHeight = 164, halfWidth = 176, halfHeight = 74, badgesX = 68, badgesY = 34;
+};
+// A whole gun in the middle of its picture on the wheel, `width` x `height` UI units, made smaller
+// if it does not fit into the free room.
+Drawing drawInBox(const GunArt& gun, const FittedArt& art, float width, float height);

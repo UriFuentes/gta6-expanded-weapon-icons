@@ -442,3 +442,70 @@ TEST(GunArt, DISABLED_Dump) {
     }
   }
 }
+
+// The Mediator with a Duke 556 stock, parts as in a log of 2027-01-01. Since 0.5.1 the art has the grip in
+// the stock's drawing, so the one from the Duke 556 is not added to it.
+TEST(GunArtFixes, TheMediatorGetsNoSecondPistolGripWithTheDukeStocks) {
+  const auto& mediator = *std::ranges::find(art(), 0xE685E32Fu, &GunArt::item);
+  const auto added = [&](std::vector<std::uint32_t> parts) {
+    const FittedArt a = fittedArt(mediator, parts);
+    return std::ranges::count_if(a.parts, [](const PartArt* p) { return std::string(p->name) == "ar_duke_01_pgrip_01"; });
+  };
+  EXPECT_EQ(added({0x4F6A9BD7, 0xA6C09D9E, 0x02D02F85, 0xD4E0CEAB, 0x663CE452}), 0);
+  EXPECT_EQ(added({0x7C9FF641}), 0);
+}
+
+TEST(GunArtFixes, TheOrderOfThePartsDoesNotMatter) {
+  for (const GunArt& g : art()) {
+    std::vector<std::uint32_t> parts;
+    for (const Fit& f : g.fits) parts.push_back(f.part);
+    const FittedArt one = fittedArt(g, parts);
+    std::ranges::reverse(parts);
+    EXPECT_EQ(one, fittedArt(g, parts)) << g.name;
+  }
+}
+
+// Every part on its own, everything together, and every unique gun: in the middle of the box, clear of
+// its edges, of the ammunition and of the badges.
+TEST(GunArtFixes, EveryGunFitsInItsBoxOnTheWheel) {
+  float smallest = 1;
+  const auto check = [&](const GunArt& g, const std::vector<std::uint32_t>& parts, const char* what) {
+    const FittedArt a = wholeArt(g, fittedArt(g, parts));
+    if (a.parts.empty()) return;
+    const float w = g.wheel.width * 0.64f, h = 256 * 0.64f;
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    bool badges = false;
+    for (const ReadPath& p : readDrawing(drawInBox(g, a, w, h)))
+      for (const ReadCommand& c : p.commands) {
+        const float x = c.v[0] - w / 2, y = c.v[1] - h / 2;
+        x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+        badges |= x > 68.1f && y < -34.1f;
+      }
+    EXPECT_NEAR(x0 + x1, 0, 0.2f) << g.name << " " << what;
+    EXPECT_NEAR(y0 + y1, 0, 0.2f) << g.name << " " << what;
+    EXPECT_LE(x1, 176.1f) << g.name << " " << what;
+    EXPECT_LE(y1, 74.1f) << g.name << " " << what;
+    EXPECT_FALSE(badges) << g.name << " " << what;
+    float u0 = 1e9f, u1 = -1e9f;
+    for (const ReadPath& p : readDrawing(drawOnWheel(g, a, 0.64f)))
+      for (const ReadCommand& c : p.commands) u0 = std::min(u0, c.v[0]), u1 = std::max(u1, c.v[0]);
+    const float s = (x1 - x0) / (u1 - u0);
+    EXPECT_LE(s, 1.01f) << g.name;
+    if (std::getenv("WP_SIZES") && s < 0.75f) std::printf("%.2f %s %s\n", s, g.name, what);
+    smallest = std::min(smallest, s);
+  };
+  for (const GunArt& g : art()) {
+    std::vector<std::uint32_t> all;
+    for (const Fit& f : g.fits) {
+      check(g, {f.part}, f.name);
+      all.push_back(f.part);
+      check(g, all, "many");
+    }
+  }
+  for (const PaintedGun& u : allPaintedGuns()) {
+    std::vector<std::uint32_t> fitted(u.key.begin(), u.key.end());
+    fitted.insert(fitted.end(), u.kit.begin(), u.kit.end());
+    check(*u.gun, fitted, u.art.name);
+  }
+  std::printf("smallest: %.2f of the game's size\n", smallest);
+}
