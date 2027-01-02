@@ -14,6 +14,8 @@ struct Header {
   char magic[4];
   std::uint32_t kits;  // their table comes after the skins
   std::uint32_t guns, parts, pieces, fits, skins, arts, moves, layers, numbers, rings, values, chars;
+  std::uint32_t paints;  // their table comes after the kits
+  std::uint32_t zero;    // the guns start at a multiple of 8
 };
 struct GunRecord {
   std::uint64_t picture, wheelPicture;
@@ -38,11 +40,15 @@ struct SkinRecord {
 struct KitRecord {
   std::uint32_t kit, firstPart, parts;
 };
+struct PaintRecord {
+  std::uint32_t paint, rgb, area, name;
+};
 struct ArtRecord {
   std::uint32_t firstLayer, layers, firstRing, rings, firstValue, values, under, order;
 };
-static_assert(sizeof(Header) == 56 && sizeof(GunRecord) == 72 && sizeof(PartRecord) == 20 &&
+static_assert(sizeof(Header) == 64 && sizeof(GunRecord) == 72 && sizeof(PartRecord) == 20 &&
               sizeof(PieceRecord) == 24 && sizeof(FitRecord) == 20 && sizeof(SkinRecord) == 40 && sizeof(KitRecord) == 12 &&
+              sizeof(PaintRecord) == 16 &&
               sizeof(ArtRecord) == 32 && sizeof(ArtLayer) == 8 && sizeof(PartMove) == 8);
 
 constexpr std::size_t kMaxFills = 62;  // a style number takes one byte
@@ -53,6 +59,7 @@ std::vector<std::int32_t> gPlain;
 std::vector<Fit> gFits;
 std::vector<PaintedGun> gPainted;
 std::vector<Kit> gKits;
+std::vector<Paint> gPaints;  // by number
 
 // The Mediator takes the stocks of the Duke 556 with a receiver that ends in the stub for a pistol
 // grip, but the art file has no grip for it. This is the Duke 556's own, put over that stub.
@@ -130,9 +137,10 @@ bool loadGunArt(std::span<const std::byte> file) {
   gGuns.clear();
   gPainted.clear();
   gKits.clear();
+  gPaints.clear();
   Reader r{file};
   const auto head = r.take<Header>(1);
-  if (!r.ok || std::memcmp(head[0].magic, "WPA5", 4) != 0) return false;
+  if (!r.ok || std::memcmp(head[0].magic, "WPA6", 4) != 0) return false;
   const Header& h = head[0];
   const auto guns = r.take<GunRecord>(h.guns);
   const auto parts = r.take<PartRecord>(h.parts);
@@ -140,6 +148,7 @@ bool loadGunArt(std::span<const std::byte> file) {
   const auto fits = r.take<FitRecord>(h.fits);
   const auto skins = r.take<SkinRecord>(h.skins);
   const auto kits = r.take<KitRecord>(h.kits);
+  const auto paints = r.take<PaintRecord>(h.paints);
   const auto arts = r.take<ArtRecord>(h.arts);
   const auto moves = r.take<PartMove>(h.moves);
   const auto layers = r.take<ArtLayer>(h.layers);
@@ -163,7 +172,10 @@ bool loadGunArt(std::span<const std::byte> file) {
         !slice(values, a.firstValue, a.values, o.points))
       return false;
     std::uint64_t ringSum = 0, pointSum = 0;
-    for (const ArtLayer& l : o.layers) ringSum += l.rings;
+    for (const ArtLayer& l : o.layers) {
+      if (l.area > GunPaint{}.size()) return false;
+      ringSum += l.rings;
+    }
     for (std::uint16_t n : o.rings) pointSum += n;
     return ringSum == o.rings.size() && pointSum * 2 == o.points.size();
   };
@@ -208,6 +220,14 @@ bool loadGunArt(std::span<const std::byte> file) {
   std::vector<Kit> k;
   for (const KitRecord& q : kits)
     if (k.push_back({q.kit, {}}); !slice(numbers, q.firstPart, q.parts, k.back().parts)) return false;
+  std::vector<Paint> c;
+  for (const PaintRecord& q : paints) {
+    const std::uint32_t area = q.area & ~Paint::kFinish;
+    if (q.name >= chars.size() || (area >= GunPaint{}.size() && area != Paint::kWrap) ||
+        (!c.empty() && c.back().number >= q.paint))
+      return false;
+    c.push_back({q.paint, q.rgb, q.area, &chars[q.name]});
+  }
   // Moving keeps their places in memory, so the guns' views stay good.
   gParts = std::move(p);
   gPieces = std::move(s);
@@ -216,6 +236,7 @@ bool loadGunArt(std::span<const std::byte> file) {
   gGuns = std::move(g);
   gPainted = std::move(u);
   gKits = std::move(k);
+  gPaints = std::move(c);
   addGrip();
   return true;
 }
@@ -223,6 +244,7 @@ bool loadGunArt(std::span<const std::byte> file) {
 std::span<const GunArt> allGunArt() { return gGuns; }
 std::span<const PaintedGun> allPaintedGuns() { return gPainted; }
 std::span<const Kit> allKits() { return gKits; }
+std::span<const Paint> allPaints() { return gPaints; }
 
 std::vector<std::uint32_t> withoutKits(std::span<const std::uint32_t> fitted) {
   std::vector<std::uint32_t> out;
@@ -290,6 +312,34 @@ bool inItsPaint(const PaintedGun& u, std::span<const std::uint32_t> fitted,
   return true;
 }
 
+const Paint* paintOf(std::uint32_t number) {
+  const auto p = std::ranges::lower_bound(gPaints, number, {}, &Paint::number);
+  return p == gPaints.end() || p->number != number ? nullptr : &*p;
+}
+
+// What is fitted to the gun's paint areas. Finish and colour of one area are two items.
+GunPaint paintOn(std::span<const std::uint32_t> fitted) {
+  GunPaint o{};
+  for (const bool finish : {true, false})
+    for (std::uint32_t n : fitted) {
+      const Paint* p = paintOf(n);
+      if (!p) continue;
+      if (p->area == Paint::kWrap) return {};
+      if (((p->area & Paint::kFinish) != 0) == finish) o[p->area & ~Paint::kFinish] = 0xFF000000 | p->rgb;
+    }
+  return o;
+}
+
+// The paint that shows on these parts.
+GunPaint shownOn(std::span<const PartArt* const> parts, const GunPaint& paint) {
+  GunPaint o{};
+  if (paint == o) return o;
+  for (const PartArt* p : parts)
+    for (const ArtLayer& l : p->layers)
+      if (l.area) o[l.area - 1] = paint[l.area - 1];
+  return o;
+}
+
 }  // namespace
 
 FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
@@ -312,6 +362,19 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
     removed |= f->removes;
     as.push_back(f->as);
   }
+  // The gun in pieces.
+  std::vector<const PartArt*> pieces;
+  for (std::size_t i = 0; i < gun.pieces.size(); ++i) {
+    const PartArt& p = gun.pieces[i];
+    const bool on = gun.plain[i] >= 0 ? !(removed >> gun.plain[i] & 1)
+                                      : std::ranges::find(as, p.part) != as.end();
+    if (on && showsWith(p, fitted)) pieces.push_back(&p);
+  }
+  if (gGrip.item && gun.item == gGrip.item &&
+      std::ranges::any_of(kGripStocks, [&](std::uint32_t n) { return std::ranges::find(as, n) != as.end(); }))
+    pieces.push_back(&gGrip.art);
+  o.paint = shownOn(pieces, paintOn(fitted));
+  o.whole |= o.paint != GunPaint{};
   if (!o.whole) {
     for (std::uint32_t n : fitted) {
       const auto p = std::ranges::find(gun.parts, n, &PartArt::part);
@@ -323,26 +386,34 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted) {
     std::ranges::sort(o.parts);
     return o;
   }
-  for (std::size_t i = 0; i < gun.pieces.size(); ++i) {
-    const PartArt& p = gun.pieces[i];
-    const bool on = gun.plain[i] >= 0 ? !(removed >> gun.plain[i] & 1)
-                                      : std::ranges::find(as, p.part) != as.end();
-    if (on && showsWith(p, fitted)) o.parts.push_back(&p);
+  o.parts = std::move(pieces);
+  return o;
+}
+
+std::uint32_t painted(std::uint32_t rgb, int shade) {
+  const float f = std::clamp(0.3f + 0.7f * static_cast<float>(shade) / 64, 0.35f, 1.9f);
+  std::uint32_t o = 0xFF000000;
+  for (int s = 0; s < 24; s += 8) {
+    const float v = static_cast<float>(rgb >> s & 255);
+    o |= static_cast<std::uint32_t>((f <= 1 ? v * f : v + (255 - v) * (f - 1) * 0.45f) + 0.5f) << s;
   }
-  if (gGrip.item && gun.item == gGrip.item &&
-      std::ranges::any_of(kGripStocks, [&](std::uint32_t n) { return std::ranges::find(as, n) != as.end(); }))
-    o.parts.push_back(&gGrip.art);
   return o;
 }
 
 Drawing drawParts(std::span<const PartArt* const> parts, const Placing& at,
-                  std::span<const std::uint32_t> unseen) {
+                  std::span<const std::uint32_t> unseen, const GunPaint& paint) {
   std::vector<const PartArt*> sorted(parts.begin(), parts.end());
   std::ranges::stable_sort(sorted, {}, &PartArt::order);
   const float kx = at.xScale / 8, ky = at.yScale / 8;
   // Mirrored outlines are drawn backwards, so that holes and outlines run the same ways as ever.
   const bool backwards = kx * ky < 0;
   ShapePainter p;
+  // The more areas are painted, the fewer shades each can have: one drawing has few colours.
+  const int step = 2 + 2 * static_cast<int>(paint.size() - std::ranges::count(paint, 0u));
+  const auto colour = [&](const ArtLayer& l) {
+    if (!l.area || !paint[l.area - 1]) return l.argb;
+    return painted(paint[l.area - 1], 64 + (l.shade - 64) / step * step);
+  };
   const auto draw = [&](const PartArt& a, bool rim) {
     int dx = 0, dy = 0;
     for (const PartMove& m : a.moves)
@@ -353,7 +424,7 @@ Drawing drawParts(std::span<const PartArt* const> parts, const Placing& at,
     std::size_t point = 0, ring = 0, layer = 0;
     for (const ArtLayer& l : a.layers) {
       const bool wanted = (layer++ < a.under) == rim;
-      if (wanted) p.fillLayer(l.argb, kMaxFills);
+      if (wanted) p.fillLayer(colour(l), kMaxFills);
       for (std::uint32_t i = 0; i < l.rings; ++i, ++ring)
         for (int n = 0, all = a.rings[ring]; n < all; ++n, point += 2) {
           if (!wanted) continue;
@@ -364,25 +435,29 @@ Drawing drawParts(std::span<const PartArt* const> parts, const Placing& at,
         }
     }
   };
+  // First of all, so that the colours of the game are there however many others follow.
+  for (std::uint32_t c : paint)
+    if (c) p.fillLayer(c, kMaxFills);
   for (const PartArt* a : sorted) draw(*a, true);
   for (const PartArt* a : sorted) draw(*a, false);
   return p.finish();
 }
 
 Drawing drawParts(std::span<const PartArt* const> parts, float scale,
-                  std::span<const std::uint32_t> unseen) {
-  return drawParts(parts, Placing{scale, scale}, unseen);
+                  std::span<const std::uint32_t> unseen, const GunPaint& paint) {
+  return drawParts(parts, Placing{scale, scale}, unseen, paint);
 }
 
 Drawing drawFitted(const FittedArt& art, float scale) {
-  return drawParts(art.parts, scale, art.painted ? art.unique->kit : std::span<const std::uint32_t>{});
+  return drawParts(art.parts, scale, art.painted ? art.unique->kit : std::span<const std::uint32_t>{},
+                   art.paint);
 }
 
 Drawing drawOnWheel(const GunArt& gun, const FittedArt& art, float scale) {
   const WheelPicture& w = gun.wheel;
   const Placing at{-w.scale * scale, w.scale * scale, (w.scale * GunArt::width + w.x0) * scale,
                    w.y0 * scale};
-  if (!art.painted) return drawParts(art.parts, at);
+  if (!art.painted) return drawParts(art.parts, at, {}, art.paint);
   std::vector<const PartArt*> parts = art.parts;
   std::ranges::replace(parts, &art.unique->art, &art.unique->wheelArt);
   return drawParts(parts, at, art.unique->kit);
@@ -445,5 +520,6 @@ Drawing drawInBox(const GunArt& gun, const FittedArt& art, float width, float he
     }
   });
   const float scale = 8 * k * s * unit;
-  return drawParts(parts, Placing{-scale, scale, width / 2 - cx * s * unit, height / 2 - cy * s * unit}, unseen);
+  return drawParts(parts, Placing{-scale, scale, width / 2 - cx * s * unit, height / 2 - cy * s * unit}, unseen,
+                   art.paint);
 }

@@ -1,4 +1,4 @@
-"""pack.py OUTDIR TEXDIR PIECESDIR: all add-on parts (done, not a replacement) of both catalogs, every gun in pieces (pieces.py) and the painted guns (flat.py) -> gun_art.bin, gun_art_plain.bin (the same without the painted guns), art.json (for checks)"""
+"""pack.py OUTDIR TEXDIR PIECESDIR (from paintable.py): all add-on parts (done, not a replacement) of both catalogs, every gun in pieces (pieces.py) and the painted guns (flat.py) -> gun_art.bin, gun_art_plain.bin (the same without the painted guns), art.json (for checks)"""
 import sys,os,json,struct,time; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from shapes import *
 from concurrent.futures import ProcessPoolExecutor
@@ -54,6 +54,13 @@ def kits():
         for k in (json.loads(l).get('kits') or []) if l.strip() else []:
             v=[num(m['mod']) for m in k['mods']]; assert v and o.setdefault(num(k['catalog_id']),v)==v,k['catalog_id']
     return sorted(o.items())
+def paints():
+    """[(number, rgb, area, name)]: what the shop sells; area + 256: a finish, which a colour goes over; 8: a wrap. rgb is how it shows in the game, which is darker than the raw colour for metal"""
+    o=[]
+    for k,v in json.load(open(f'{ART}/source/paint/shop_paints.json')).items():
+        if v['wrap']: o.append((int(k,16),0,8,v['name'])); continue
+        (a,t,rgb,_),=v['paint']; o.append((int(k,16),rgb,a+(256 if t=='mat' else 0),v['name']))
+    return sorted(o)
 def rules(e):
     """[(part, RULE, 1)]: shown only with one of these (PartMove::kRule)"""
     return [(num(x),RULE,1) for x in e['needs_one_of']] if e.get('only_with_that') else []
@@ -73,9 +80,9 @@ if __name__=='__main__':
     np_=0
     def art(L,u,order):
         global np_
-        n=sum(len(x) for _,x in L); pt=sum(len(p) for _,x in L for p in x); T['arts'].append(struct.pack('<8I',len(T['layers']),len(L),len(T['rings']),n,np_,pt*2,u,order))
-        for c,x in L:
-            T['layers'].append(struct.pack('<2I',c,len(x)))
+        n=sum(len(l[1]) for l in L); pt=sum(len(p) for l in L for p in l[1]); T['arts'].append(struct.pack('<8I',len(T['layers']),len(L),len(T['rings']),n,np_,pt*2,u,order))
+        for c,x,*a in L:   # the pieces also have a paint area and a shade (paintable.py)
+            T['layers'].append(struct.pack('<IH2B',c,len(x),*(a or (0,64))))
             for p in x: T['rings'].append(struct.pack('<H',len(p))); T['points'].append(struct.pack(f'<{2*len(p)}h',*[v for q in p for v in q])); np_+=2*len(p)
         return len(T['arts'])-1,pt
     for (d,g),r in zip(G,R):
@@ -102,10 +109,10 @@ if __name__=='__main__':
     K=('guns','parts','pieces','fits','skins','arts','moves','layers','numbers','rings')
     def write(file):
         t=bytes(text)+b'\0'*(len(text)%2); rg=T['rings']+[b'\0\0']*(len(T['rings'])%2); q={**T,'rings':rg}; cnt=[len(q[k]) for k in K]+[np_,len(t)]
-        data=b'WPA5'+struct.pack('<13I',len(T['kits']),*cnt)+b''.join(b''.join(q[k]) for k in K[:5]+('kits',)+K[5:]+('points',))+t; open(out+'/'+file,'wb').write(data); print(file,dict(zip(K+('values','text'),cnt)),len(data)/1e6,'MB')
+        data=b'WPA6'+struct.pack('<15I',len(T['kits']),*cnt,len(T['paints']),0)+b''.join(b''.join(q[k]) for k in K[:5]+('kits','paints')+K[5:]+('points',))+t; open(out+'/'+file,'wb').write(data); print(file,dict(zip(K+('values','text'),cnt)),len(data)/1e6,'MB')
     def numbers(v):
         f=len(T['numbers']); T['numbers']+=[struct.pack('<I',x) for x in v]; return f,len(v)
-    T['skins']=[]; T['numbers']=[]; T['kits']=[struct.pack('<3I',k,*numbers(v)) for k,v in kits()]; write('gun_art_plain.bin')
+    T['skins']=[]; T['numbers']=[]; T['kits']=[struct.pack('<3I',k,*numbers(v)) for k,v in kits()]; T['paints']=[struct.pack('<4I',*q[:3],s(q[3])) for q in paints()]; write('gun_art_plain.bin')
     U,cover=painted()
     cov=numbers(cover); at={g['spec']:i for i,(_,g) in enumerate(G)}; assert all(int(G[at[u['spec']]][1]['weapon_hash'],16)==int(u['weapon'],16) for u in U)
     for u in U:

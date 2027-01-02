@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -9,7 +10,20 @@
 // One colour of a drawing: that many closed outlines, holes running the other way.
 struct ArtLayer {
   std::uint32_t argb;
-  std::uint32_t rings;
+  std::uint16_t rings;
+  std::uint8_t area;   // of the game's paint areas, from 1 on; 0: no paint goes there
+  std::uint8_t shade;  // how light it is there, in 64ths of what most of that part is
+};
+// The colour in each of the game's paint areas, 0 where none is fitted: metal frame, secondary parts,
+// minor parts, mechanism, polymer frame, polymer furniture, wood.
+using GunPaint = std::array<std::uint32_t, 7>;
+// A colour, plating or wood finish of the game's shop, or a wrap.
+struct Paint {
+  static constexpr std::uint32_t kWrap = 8, kFinish = 0x100;
+  std::uint32_t number;  // the game's for it
+  std::uint32_t rgb;
+  std::uint32_t area;  // its place in GunPaint; with kFinish a colour on the same area goes over it
+  const char* name;
 };
 // Another fitted part that carries this one along, in eighths of a pixel.
 // With dx == kRule it is no move but a rule about showing this one: dy == 0 hides it while `with`
@@ -89,16 +103,19 @@ struct Kit {
   std::span<const std::uint32_t> parts;
 };
 std::span<const Kit> allKits();
+std::span<const Paint> allPaints();
 // The same parts, with those of a set in place of its number.
 std::vector<std::uint32_t> withoutKits(std::span<const std::uint32_t> fitted);
 // What to draw for a gun with these parts fitted. `whole`: instead of the game's picture, not on
 // top of it. A unique gun is drawn in its own paint as long as all visible parts it came with are
-// on it; parts added to it go on top.
+// on it; parts added to it go on top. Paint needs the whole gun: the game's picture never has it.
+// Wraps are not drawn, and a gun with one shows none of its other paint either.
 struct FittedArt {
   bool whole = false;
   const PaintedGun* unique = nullptr;  // which one it is, also when its paint cannot be used
   bool painted = false;
   std::vector<const PartArt*> parts;
+  GunPaint paint{};  // only what shows on these parts; a unique gun in its own paint has none
   bool operator==(const FittedArt&) const = default;
 };
 FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted);
@@ -106,12 +123,14 @@ FittedArt fittedArt(const GunArt& gun, std::span<const std::uint32_t> fitted);
 struct Placing {
   float xScale, yScale, x0 = 0, y0 = 0;
 };
+// How a shape of that shade looks in a colour: 64 is exactly the colour of the game.
+std::uint32_t painted(std::uint32_t rgb, int shade);
 // The drawing of these parts together, lowest first, `scale` UI units to a pixel of the picture.
 // `unseen`: parts that are on the gun without being drawn here, but may carry others along.
 Drawing drawParts(std::span<const PartArt* const> parts, const Placing& at,
-                  std::span<const std::uint32_t> unseen = {});
+                  std::span<const std::uint32_t> unseen = {}, const GunPaint& paint = {});
 Drawing drawParts(std::span<const PartArt* const> parts, float scale,
-                  std::span<const std::uint32_t> unseen = {});
+                  std::span<const std::uint32_t> unseen = {}, const GunPaint& paint = {});
 // The same for what fittedArt() gave.
 Drawing drawFitted(const FittedArt& art, float scale);
 // And for the gun's picture on the wheel, `scale` UI units to a pixel of that.

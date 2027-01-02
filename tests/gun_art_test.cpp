@@ -364,7 +364,7 @@ TEST_F(GunArtFile, RefusesDamagedFiles) {
   EXPECT_FALSE(loadGunArt(f));
   EXPECT_TRUE(allGunArt().empty());
   f = copyOfFile();
-  f[56 + 28] = std::byte{0xFF}, f[56 + 30] = std::byte{0xFF};  // the first gun's first part
+  f[64 + 28] = std::byte{0xFF}, f[64 + 30] = std::byte{0xFF};  // the first gun's first part
   EXPECT_FALSE(loadGunArt(f));
 }
 
@@ -508,4 +508,116 @@ TEST(GunArtFixes, EveryGunFitsInItsBoxOnTheWheel) {
     check(*u.gun, fitted, u.art.name);
   }
   std::printf("smallest: %.2f of the game's size\n", smallest);
+}
+
+namespace {
+
+constexpr std::uint32_t kExtraDark = 0x1C187B1F, kPolymerDirt = 0xEF4E1945, kSmallDirt = 0x15964FAB,
+                        kSmallCoatrez = 0xEDA7DF36, kWrap = 0x36122A02;
+
+bool uses(const Drawing& d, std::uint32_t argb) { return std::ranges::find(d.fills, argb) != d.fills.end(); }
+
+// The paint of the shop with that name for an area.
+std::uint32_t paintFor(std::uint32_t area, std::string_view name) {
+  for (const Paint& p : allPaints())
+    if ((p.area & ~Paint::kFinish) == area && name == p.name) return p.number;
+  throw std::runtime_error("no such paint");
+}
+
+}  // namespace
+
+TEST(GunPaint, IsWhatTheShopSells) {
+  art();
+  EXPECT_EQ(allPaints().size(), 483u);
+  EXPECT_EQ(std::ranges::count(allPaints(), Paint::kWrap, &Paint::area), 129);
+  const auto dirt = std::ranges::find(allPaints(), kPolymerDirt, &Paint::number);
+  ASSERT_NE(dirt, allPaints().end());
+  EXPECT_STREQ(dirt->name, "Dirt");
+  EXPECT_EQ(dirt->rgb, 0x605746u);
+  EXPECT_EQ(dirt->area, 5u);
+  EXPECT_EQ(std::ranges::count_if(allPaints(), [](const Paint& p) { return p.area != Paint::kWrap && p.rgb; }), 354);
+  // Metal shows darker in the game than its raw colour, C9C9C7 here.
+  const auto aluminum = std::ranges::find(allPaints(), paintFor(0, "Aluminum"), &Paint::number);
+  EXPECT_EQ(aluminum->rgb, 0x848482u);
+  for (const Paint& p : allPaints()) {
+    if (p.area != Paint::kWrap) EXPECT_EQ(painted(p.rgb, 64), 0xFF000000 | p.rgb) << p.name;
+  }
+}
+
+TEST(GunPaint, NeedsTheWholeGunAndHasTheColourOfTheGame) {
+  art();
+  const GunArt& duke = *gunWithPicture(kDuke);
+  const std::uint32_t dark[]{kExtraDark}, both[]{kExtraDark, 0x68553697};
+  const FittedArt a = fittedArt(duke, dark);
+  EXPECT_TRUE(a.whole && !a.painted);
+  EXPECT_EQ(a.paint, (GunPaint{0, 0, 0, 0, 0, 0, 0xFF222022}));
+  EXPECT_TRUE(uses(drawFitted(a, 1), 0xFF222022));
+  EXPECT_TRUE(uses(drawOnWheel(duke, a, 1), 0xFF222022));
+  EXPECT_TRUE(uses(drawInBox(duke, a, 300, 164), 0xFF222022));
+  const FittedArt b = fittedArt(duke, both);
+  EXPECT_TRUE(b.whole);
+  EXPECT_EQ(b.parts.size(), a.parts.size() + 1);
+  EXPECT_NE(a, fittedArt(duke, {}));
+  // Paint for an area that the gun does not have changes nothing.
+  const std::uint32_t none[]{paintFor(4, "Panther")};
+  EXPECT_EQ(fittedArt(duke, none), fittedArt(duke, {}));
+}
+
+TEST(GunPaint, ColourGoesOverTheFinish) {
+  art();
+  const GunArt& duke = *gunWithPicture(kDuke);
+  const std::uint32_t one[]{kSmallDirt, kSmallCoatrez}, other[]{kSmallCoatrez, kSmallDirt}, finish[]{kSmallCoatrez};
+  EXPECT_EQ(fittedArt(duke, one).paint[2], 0xFF625944);
+  EXPECT_EQ(fittedArt(duke, one), fittedArt(duke, other));
+  EXPECT_EQ(fittedArt(duke, finish).paint[2], 0xFF373E4F);
+}
+
+TEST(GunPaint, AWrappedGunStaysAsItWas) {
+  art();
+  const std::uint32_t with[]{kExtraDark, kWrap, 0x68553697}, without[]{0x68553697};
+  const GunArt& duke = *gunWithPicture(kDuke);
+  EXPECT_EQ(fittedArt(duke, with), fittedArt(duke, without));
+}
+
+// Wooden and polymer versions of a part take the paint of what they are made of.
+TEST(GunPaint, WoodAndPolymerPartsTakeTheirOwn) {
+  art();
+  const auto hunter = std::ranges::find(art(), std::string_view("Shrewsbury SM-69"), &GunArt::name);
+  ASSERT_NE(hunter, art().end());
+  const std::uint32_t wood = paintFor(6, "Dark"), polymer = paintFor(4, "Panther"), stock = 0x01743993;
+  const std::uint32_t plain[]{wood, polymer}, wooden[]{stock, wood, polymer};
+  EXPECT_EQ(fittedArt(*hunter, plain).paint, (GunPaint{0, 0, 0, 0, 0xFF1F1F1F, 0, 0}));
+  EXPECT_EQ(fittedArt(*hunter, wooden).paint, (GunPaint{0, 0, 0, 0, 0, 0, 0xFF673417}));
+}
+
+// Every gun, each area alone and all of them at once in different paints: the exact colours are
+// there, and not too many.
+TEST(GunPaint, EveryAreaOfEveryGunShowsItsColour) {
+  art();
+  const std::uint32_t colours[]{paintFor(0, "Gold Plating"), paintFor(1, "Cobalt"),  paintFor(2, "Chrome Plating"),
+                                paintFor(3, "Brick"),        paintFor(4, "Raspberry"), paintFor(5, "Dirt"),
+                                paintFor(6, "Red")};
+  std::size_t areas = 0;
+  for (const GunArt& g : art()) {
+    const auto check = [&](std::span<const std::uint32_t> fitted) {
+      const FittedArt a = fittedArt(g, fitted);
+      const Drawing d = drawFitted(a, 1);
+      EXPECT_LE(d.fills.size(), 62u) << g.name;
+      for (std::uint32_t c : a.paint)
+        if (c) {
+          ++areas;
+          EXPECT_TRUE(uses(d, c)) << g.name << " " << std::hex << c;
+        }
+      return a.paint != GunPaint{};
+    };
+    for (const std::uint32_t& c : colours) check({&c, 1});
+    EXPECT_TRUE(check(colours)) << g.name;
+    // With each part too: some areas are only on those.
+    for (const Fit& f : g.fits) {
+      std::vector<std::uint32_t> all(std::begin(colours), std::end(colours));
+      all.push_back(f.part);
+      check(all);
+    }
+  }
+  EXPECT_GT(areas, 52u * 4);
 }

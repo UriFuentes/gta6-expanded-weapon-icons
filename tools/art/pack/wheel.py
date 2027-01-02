@@ -4,8 +4,8 @@ from check import *
 import struct,subprocess
 MX,MY=40,10; WBG=np.array([58,62,74],np.float32)/255
 def read(f):
-    d=open(f,'rb').read(); assert d[:4]==b'WPA5'; sets,*c=struct.unpack_from('<13I',d,4); o=56; O=[]
-    for n,s in zip(c,(72,20,24,20,40,32,8,8,4,2,2,1)): O.append(o); o+=n*s+(12*sets if len(O)==5 else 0)   # the sets come after the unique guns
+    d=open(f,'rb').read(); assert d[:4]==b'WPA6'; sets,*c,paints,_=struct.unpack_from('<15I',d,4); o=64; O=[]
+    for n,s in zip(c,(72,20,24,20,40,32,8,8,4,2,2,1)): O.append(o); o+=n*s+(12*sets+16*paints if len(O)==5 else 0)   # the sets and paints come after the unique guns
     t=lambda i: d[O[11]+i:d.index(b'\0',O[11]+i)].decode('utf8'); G=[]; num=lambda a,n: struct.unpack_from(f'<{n}I',d,O[8]+4*a)
     for i in range(c[0]):
         hud,wh,_,_,nm,_,_,_,_,ff,nf,*w=struct.unpack_from('<2Q9I4fI',d,O[0]+72*i); F=[struct.unpack_from('<5I',d,O[3]+20*k) for k in range(ff,ff+nf)]; G.append(dict(hud=hud,wheel=wh,name=t(nm),fits=[(p,t(n),r) for p,_,n,_,r in F]))

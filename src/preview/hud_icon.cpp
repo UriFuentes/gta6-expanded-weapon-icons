@@ -67,6 +67,10 @@ void HudIcon::lookAtGun(const GunArt& gun, std::uint64_t nowMs) {
   for (const Fit& f : gun.fits)
     if (!fitted_.parts.empty() && std::ranges::find(numbers, f.part) != numbers.end())
       s += std::string(" ") + f.name;
+  for (const Paint& p : allPaints())
+    if (std::ranges::find(numbers, p.number) != numbers.end())
+      s += (p.area == Paint::kWrap ? ", wrap " : ", paint ") + std::string(p.name) +
+           (p.area == Paint::kWrap ? "" : " on area " + std::to_string(p.area & ~Paint::kFinish));
   if (s != saidParts_ && partLines_ < kMaxPartLines) ++partLines_, say(s);
   saidParts_ = std::move(s);
 }
